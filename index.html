@@ -31,7 +31,7 @@ input[type=file]{position:absolute;width:1px;height:1px;opacity:0;pointer-events
 #autoB[aria-pressed=true]{background:var(--acc);color:#000}
 #tip{position:relative;z-index:2;align-self:center;margin-top:14px;padding:8px 16px;border-radius:99px;font-weight:500;font-size:16px;transition:background .25s,color .25s;max-width:calc(100% - 28px);text-align:center}
 #tip.good{background:var(--acc);color:#000}
-.bot{position:absolute;z-index:2;left:0;right:0;bottom:0;padding:0 28px calc(26px + env(safe-area-inset-bottom));display:grid;grid-template-columns:1fr auto 1fr;align-items:center}
+.bot{width:100%;padding:0 28px;display:grid;grid-template-columns:1fr auto 1fr;align-items:center}
 .bot>:first-child{justify-self:start}.bot>:last-child{justify-self:end}
 .ic{width:50px;height:50px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;position:relative}
 .ic svg{width:24px;height:24px}
@@ -43,7 +43,17 @@ input[type=file]{position:absolute;width:1px;height:1px;opacity:0;pointer-events
 #shut:active .core{transform:scale(.9)}
 #shut.ready .core{background:var(--acc)}
 #ring{transition:stroke-dashoffset .3s,stroke .25s}
-#lens{position:absolute;z-index:2;left:50%;transform:translateX(-50%);bottom:calc(126px + env(safe-area-inset-bottom));min-width:44px;height:44px;border-radius:99px;font-weight:700;font-size:13px;padding:0 12px}
+.tools{display:flex;gap:8px;align-items:center}
+.ic.sm{width:40px;height:40px}.ic.sm svg{width:20px;height:20px}
+#timerB b{position:absolute;right:-3px;bottom:-3px;font-size:10px;line-height:15px;background:var(--acc);color:#000;border-radius:99px;padding:0 4px}#timerB b:empty{display:none}
+#torchB[aria-pressed=true],#scanB.on{background:var(--acc);color:#000}
+.lower{position:absolute;z-index:2;left:0;right:0;bottom:0;display:flex;flex-direction:column;align-items:center;gap:10px;padding-bottom:calc(8px + env(safe-area-inset-bottom))}
+#zooms{display:flex;gap:2px;padding:3px;border-radius:99px}#zooms:empty{display:none}
+#zooms button{min-width:42px;height:36px;border-radius:99px;font-size:13px;font-weight:700;color:var(--dim)}
+#zooms button[aria-pressed=true]{background:rgba(255,255,255,.16);color:var(--acc)}
+#scanHint{font-size:12px;color:var(--dim);text-shadow:0 1px 6px #000}
+.modes button{min-height:34px;font-size:14px}.modes button[aria-pressed=true]{background:none;color:var(--acc)}
+#count{position:absolute;inset:0;z-index:3;display:grid;place-items:center;font-size:120px;font-weight:700;pointer-events:none;text-shadow:0 4px 30px rgba(0,0,0,.5)}
 #fb{position:absolute;inset:0;z-index:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;padding:24px;text-align:center;background:radial-gradient(circle at 50% 40%,#1d1c12,#000 65%)}
 #fb .lensart{width:120px;height:120px;border-radius:50%;border:3px solid var(--acc);display:grid;place-items:center}
 #fb .lensart i{width:44px;height:44px;border-radius:50%;background:var(--acc)}
@@ -77,6 +87,7 @@ input[type=file]{position:absolute;width:1px;height:1px;opacity:0;pointer-events
 <section id="cam" class="scr">
   <video id="vid" playsinline muted autoplay></video>
   <canvas id="ov"></canvas>
+  <div id="count" hidden></div>
   <div id="fb" hidden>
     <div class="lensart"><i></i></div>
     <div><h2 id="fbT">Best Shot</h2><p id="fbP">Pick a photo and Best Shot finds the best crop, then fixes the light and colour.</p></div>
@@ -87,15 +98,24 @@ input[type=file]{position:absolute;width:1px;height:1px;opacity:0;pointer-events
     </div>
   </div>
   <div class="top">
-    <div class="seg glass" role="group" aria-label="Mode"><button id="tCam" aria-pressed="true">Camera</button><button id="tPhoto" aria-pressed="false">Photo</button></div>
-    <button class="pill glass" id="autoB" aria-pressed="false" title="Take the photo automatically when it's perfect">AUTO</button>
+    <button class="pill glass" id="aspB" aria-label="Photo shape">3:4</button>
+    <div class="tools">
+      <button class="ic sm glass" id="timerB" aria-label="Timer off"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2 2M9 2h6"/></svg><b id="timerT"></b></button>
+      <button class="ic sm glass" id="torchB" hidden aria-label="Flash off" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M13 2L4 14h7l-1 8 9-12h-7z"/></svg></button>
+      <button class="pill glass" id="autoB" aria-pressed="false" title="Take the photo automatically when it's perfect">AUTO</button>
+      <button class="ic sm glass" id="flip" aria-label="Switch to selfie camera"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11a8 8 0 0 0-14.3-4.9L4 8"/><path d="M4 3v5h5"/><path d="M4 13a8 8 0 0 0 14.3 4.9L20 16"/><path d="M20 21v-5h-5"/></svg></button>
+    </div>
   </div>
   <div id="tip" class="glass">Starting camera…</div>
-  <button id="lens" class="glass" hidden aria-label="Switch lens">1×</button>
-  <div class="bot">
-    <label class="ic glass" id="thumb" aria-label="Choose a photo"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="9" cy="10" r="2"/><path d="M21 16l-5-5-9 9"/></svg><input id="fPick2" type="file" accept="image/*"></label>
-    <button id="shut" aria-label="Take photo"><svg viewBox="0 0 84 84"><circle cx="42" cy="42" r="39" fill="none" stroke="rgba(255,255,255,.25)" stroke-width="4"/><circle id="ring" cx="42" cy="42" r="39" fill="none" stroke="#fff" stroke-width="4" stroke-linecap="round" stroke-dasharray="245" stroke-dashoffset="245"/></svg><span class="core"></span></button>
-    <button class="ic glass" id="flip" aria-label="Switch to selfie camera"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11a8 8 0 0 0-14.3-4.9L4 8"/><path d="M4 3v5h5"/><path d="M4 13a8 8 0 0 0 14.3 4.9L20 16"/><path d="M20 21v-5h-5"/></svg></button>
+  <div class="lower">
+    <div id="zooms" class="glass" role="group" aria-label="Zoom"></div>
+    <div id="scanHint">Tap ✦ to scan the scene</div>
+    <div class="bot">
+      <label class="ic glass" id="thumb" aria-label="Choose a photo"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="9" cy="10" r="2"/><path d="M21 16l-5-5-9 9"/></svg><input id="fPick2" type="file" accept="image/*"></label>
+      <button id="shut" aria-label="Take photo"><svg viewBox="0 0 84 84"><circle cx="42" cy="42" r="39" fill="none" stroke="rgba(255,255,255,.25)" stroke-width="4"/><circle id="ring" cx="42" cy="42" r="39" fill="none" stroke="#fff" stroke-width="4" stroke-linecap="round" stroke-dasharray="245" stroke-dashoffset="245"/></svg><span class="core"></span></button>
+      <button class="ic glass" id="scanB" aria-label="Scan the scene for the best composition"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2l1.8 5.6L19.5 9.5l-5.7 1.9L12 17l-1.8-5.6L4.5 9.5l5.7-1.9z"/><path d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z" opacity=".7"/></svg></button>
+    </div>
+    <div class="seg modes" role="group" aria-label="Mode"><button id="tCam" aria-pressed="true">Camera</button><button id="tPhoto" aria-pressed="false">Photo</button></div>
   </div>
 </section>
 
@@ -125,7 +145,7 @@ const clamp=(v,a=0,b=1)=>Math.max(a,Math.min(b,v));
 const store={get(k){try{return localStorage.getItem(k)}catch(e){return null}},set(k,v){try{localStorage.setItem(k,v)}catch(e){}}};
 let stream=null,facing='environment',camOK=false,loopT=0,prevL=null,ema=0,goodSince=0,target=null,last=null,snapping=false;
 let src=null,srcFromCam=false,cropped=null,looksCache={},cropInfo=null,curAspect='auto',curLook=store.get('bs-look')||'natural',downloads=null,outBlobUrl=null,thumbUrl=null;
-let lensList=[],lensIdx=0,zoomOpts=null,zoomIdx=0;
+let lensList=[];
 
 let tt;function toast(m){const t=$('toast');t.textContent=m;t.classList.add('on');clearTimeout(tt);tt=setTimeout(()=>t.classList.remove('on'),2600)}
 
@@ -148,13 +168,14 @@ function analyze(s,sx,sy,sw,sh,W,mirror){
     const cb=128-.169*r-.331*g+.5*b,cr=128+.5*r-.419*g-.081*b;sk[i]=(cb>77&&cb<127&&cr>137&&cr<173&&l>.2)?1:0}
   mr/=n;mg/=n;mb/=n;ml/=n;
   const sal=new Float32Array(n);let mxG=1e-6,mxD=1e-6;const G=new Float32Array(n),D=new Float32Array(n);
-  let angs=[],lap=0;
+  let angs=[],lap=0,dA=0,dB=0;const rowE=new Float32Array(H);
   for(let y=1;y<H-1;y++)for(let x=1;x<W-1;x++){const i=y*W+x;
     const gx=L[i-W+1]+2*L[i+1]+L[i+W+1]-L[i-W-1]-2*L[i-1]-L[i+W-1];
     const gy=L[i+W-1]+2*L[i+W]+L[i+W+1]-L[i-W-1]-2*L[i-W]-L[i-W+1];
     const m=Math.hypot(gx,gy);G[i]=m;if(m>mxG)mxG=m;
     const lp=4*L[i]-L[i-1]-L[i+1]-L[i-W]-L[i+W];lap+=lp*lp;
-    if(m>.35&&Math.abs(gy)>Math.abs(gx)*2.5)angs.push(Math.atan(gx/gy)*57.3)}
+    if(m>.35&&Math.abs(gy)>Math.abs(gx)*2.5)angs.push(Math.atan(gx/gy)*57.3);
+    if(m>.25){const la=((Math.atan2(gy,gx)*57.3+90)%180+180)%180;if(la>20&&la<70)dA++;else if(la>110&&la<160)dB++;if(Math.abs(gy)>Math.abs(gx)*2.5)rowE[y]+=m}}
   // centre-surround colour contrast: pixel vs its wide neighbourhood (big flat areas score low)
   const R=new Float32Array(n),Gc=new Float32Array(n),B=new Float32Array(n);
   for(let i=0,p=0;i<n;i++,p+=4){R[i]=d[p];Gc[i]=d[p+1];B[i]=d[p+2]}
@@ -165,7 +186,12 @@ function analyze(s,sx,sy,sw,sh,W,mirror){
   boxBlur(sal,W,H,Math.max(1,Math.round(W/36)));
   // tilt: median angle of strong near-horizontal edges
   let tilt=0;if(angs.length>n*.015){angs.sort((a,b)=>a-b);tilt=angs[angs.length>>1]}
-  return{W,H,L,sal,ml,hi:hi/n,lo:lo/n,tilt,lap:lap/n,skin:sk.reduce((a,b)=>a+b,0)/n}}
+  // horizon: the row with the strongest long horizontal edge
+  let hy=0,hm=0,hs=0;for(let y=2;y<H-2;y++){const v=rowE[y-1]+rowE[y]+rowE[y+1];hs+=v;if(v>hm){hm=v;hy=y}}
+  const hz={y:hy/H,s:hs>0?hm/(hs/(H-4)):0};
+  // left-right symmetry
+  let sd=0;for(let y=0;y<H;y+=2)for(let x=0;x<W>>1;x+=2)sd+=Math.abs(L[y*W+x]-L[y*W+W-1-x]);sd/=(H/2)*(W/4);
+  return{W,H,L,sal,ml,hi:hi/n,lo:lo/n,tilt,lap:lap/n,skin:sk.reduce((a,b)=>a+b,0)/n,dA:dA/n,dB:dB/n,hz,sym:1-sd*4}}
 
 function subject(a){const{W,H,sal}=a,s=[...sal].sort((x,y)=>x-y),t=s[Math.floor(s.length*.8)];
   let sw=0,sx=0,sy=0;const mx=new Float32Array(W),my=new Float32Array(H);
@@ -178,45 +204,58 @@ function subject(a){const{W,H,sal}=a,s=[...sal].sort((x,y)=>x-y),t=s[Math.floor(
 const camNum=d=>{const m=/camera2?\s*(\d+)/i.exec(d.label||'');return m?+m[1]:50};
 const isBack=d=>/back|rear|environment/i.test(d.label||'');
 const isWideLabel=d=>/ultra|wide|0\.5/i.test(d.label||'');
-async function open(constraints){return navigator.mediaDevices.getUserMedia({audio:false,video:constraints})}
-async function startCam(){
+const CAM_ASPECTS=[['3:4',3/4],['9:16',9/16],['1:1',1],['Full',0]];
+let camAsp=+(store.get('bs-casp')||0)%CAM_ASPECTS.length,zoom=1,hwZoom=null,zoomBtns=[],timer=0,torchOn=false,guide=null,scanning=0,scanStart=0,guideL=null;
+async function open(c){return navigator.mediaDevices.getUserMedia({audio:false,video:c})}
+async function startCam(devId){
   stopCam();$('tip').textContent='Starting camera…';$('tip').hidden=false;
   try{
     if(!navigator.mediaDevices?.getUserMedia)throw new Error('none');
     const res={width:{ideal:1920},height:{ideal:1080}};
-    try{stream=await open({facingMode:facing,...res})}
-    catch(e1){if(e1&&e1.name==='NotAllowedError')throw e1;stream=await open({facingMode:facing})}
-    // back camera: make sure it's the main 1x lens, not the 0.5x ultra-wide
-    lensList=[];zoomOpts=null;
+    if(devId)stream=await open({deviceId:{exact:devId},...res});
+    else{
+      try{stream=await open({facingMode:facing,...res})}
+      catch(e1){if(e1&&e1.name==='NotAllowedError')throw e1;stream=await open({facingMode:facing})}
+    }
+    lensList=[];hwZoom=null;
     if(facing==='environment'){
       try{
         const devs=(await navigator.mediaDevices.enumerateDevices()).filter(d=>d.kind==='videoinput'&&isBack(d));
-        devs.sort((a,b)=>(isWideLabel(a)-isWideLabel(b))||(camNum(a)-camNum(b)));
-        lensList=devs;
-        const saved=store.get('bs-lens'),want=devs.find(d=>d.deviceId===saved)||devs[0];
-        lensIdx=Math.max(0,devs.indexOf(want));
+        devs.sort((a,b)=>(isWideLabel(a)-isWideLabel(b))||(camNum(a)-camNum(b)));lensList=devs;
+        // always open on the main 1x lens, not the 0.5x ultra-wide
         const curId=stream.getVideoTracks()[0].getSettings().deviceId;
-        if(want&&curId&&want.deviceId!==curId){stream.getTracks().forEach(t=>t.stop());stream=await open({deviceId:{exact:want.deviceId},...res})}
+        if(!devId&&devs[0]&&curId&&devs[0].deviceId!==curId){stream.getTracks().forEach(t=>t.stop());stream=await open({deviceId:{exact:devs[0].deviceId},...res})}
       }catch(e2){if(!stream||!stream.active)stream=await open({facingMode:facing})}
-      // phones with one "multi-lens" camera expose zoom: start at 1x
-      const tr=stream.getVideoTracks()[0],cap=tr.getCapabilities?.();
-      if(cap&&cap.zoom){const z=cap.zoom;zoomOpts=[1];if(z.max>=2)zoomOpts.push(2);if(z.min<1)zoomOpts.push(z.min);zoomOpts=zoomOpts.filter(v=>v>=z.min&&v<=z.max);zoomIdx=0;
-        try{await tr.applyConstraints({advanced:[{zoom:1}]})}catch(e3){}}
     }
+    const tr=stream.getVideoTracks()[0],cap=tr.getCapabilities?.()||{};
+    if(cap.zoom){hwZoom=cap.zoom;try{await tr.applyConstraints({advanced:[{zoom:Math.max(1,hwZoom.min)}]})}catch(e){}}
+    $('torchB').hidden=!cap.torch;torchOn=false;$('torchB').setAttribute('aria-pressed',false);
     vid.srcObject=stream;await vid.play();camOK=true;$('fb').hidden=true;
-    vid.classList.toggle('mirror',facing==='user');updLens();
-    prevL=null;target=null;ema=0;loop();
+    vid.classList.toggle('mirror',facing==='user');
+    curDev=tr.getSettings().deviceId;if(!devId)zoom=1;buildZooms();applyZoomCss();
+    prevL=null;target=null;ema=0;guide=null;$('scanB').classList.remove('on');loop();
   }catch(e){camOK=false;showFb();camMsg(e)}}
-function updLens(){const b=$('lens');
-  if(facing==='environment'&&zoomOpts&&zoomOpts.length>1){b.hidden=false;b.textContent=fmtZ(zoomOpts[zoomIdx])}
-  else if(facing==='environment'&&lensList.length>1){b.hidden=false;b.textContent=lensIdx===0?'1×':'Lens '+(lensIdx+1)}
-  else b.hidden=true}
+let curDev=null;
 const fmtZ=z=>(Math.round(z*10)/10).toString().replace(/^0/,'')+'×';
-async function nextLens(){
-  if(zoomOpts&&zoomOpts.length>1){zoomIdx=(zoomIdx+1)%zoomOpts.length;try{await stream.getVideoTracks()[0].applyConstraints({advanced:[{zoom:zoomOpts[zoomIdx]}]})}catch(e){}updLens();return}
-  if(lensList.length>1){lensIdx=(lensIdx+1)%lensList.length;store.set('bs-lens',lensList[lensIdx].deviceId);startCam()}}
+function buildZooms(){
+  const box=$('zooms');zoomBtns=[];
+  if(hwZoom){if(hwZoom.min<1)zoomBtns.push({z:hwZoom.min,hw:1});[1,2,3,5].forEach(z=>{if(z<=hwZoom.max)zoomBtns.push({z,hw:1})})}
+  else{
+    const wide=lensList.find(isWideLabel)||(lensList.length>1?lensList[lensList.length-1]:null);
+    if(facing==='environment'&&wide&&wide.deviceId!==(lensList[0]&&lensList[0].deviceId))zoomBtns.push({z:.5,dev:wide.deviceId});
+    [1,2,3].forEach(z=>zoomBtns.push({z,dig:1}))}
+  const onWide=zoomBtns.find(b=>b.dev&&b.dev===curDev);
+  box.innerHTML=zoomBtns.map((b,i)=>`<button data-i="${i}" aria-pressed="${onWide?b===onWide:(!b.dev&&b.z===zoom)}">${fmtZ(b.z)}</button>`).join('')}
+async function setZoom(i){
+  const b=zoomBtns[i];if(!b)return;
+  if(b.hw){zoom=b.z;try{await stream.getVideoTracks()[0].applyConstraints({advanced:[{zoom:b.z}]})}catch(e){}zoom=1;
+    [...$('zooms').children].forEach((x,j)=>x.setAttribute('aria-pressed',j===i));return}
+  if(b.dev){if(curDev!==b.dev){zoom=1;startCam(b.dev)}return}
+  zoom=b.z;if(lensList[0]&&curDev!==lensList[0].deviceId){startCam(lensList[0].deviceId);return}
+  applyZoomCss();[...$('zooms').children].forEach((x,j)=>x.setAttribute('aria-pressed',j===i));guide=null;$('scanB').classList.remove('on')}
+function applyZoomCss(){vid.style.transform=(facing==='user'?'scaleX(-1) ':'')+(zoom>1?`scale(${zoom})`:'')}
 function stopCam(){clearTimeout(loopT);if(stream)stream.getTracks().forEach(t=>t.stop());stream=null;last=null;octx.clearRect(0,0,ov.width,ov.height)}
-function showFb(){$('fb').hidden=false;$('tip').hidden=true;$('lens').hidden=true;setRing(0,false)}
+function showFb(){$('fb').hidden=false;$('tip').hidden=true;$('zooms').innerHTML='';setRing(0,false)}
 function camMsg(e){const n=e&&e.name,t=$('fbT'),p=$('fbP');$('retry').hidden=!!window.claude;
   if(window.claude){t.textContent='Live camera is off here';p.textContent="Claude blocks the live camera. Take a photo with your phone's camera and Best Shot will still crop and edit it."}
   else if(n==='NotAllowedError'||n==='SecurityError'){t.textContent='Camera is blocked';p.textContent='Allow the camera for this site in your browser settings, then tap Try again.'}
@@ -226,66 +265,119 @@ function camMsg(e){const n=e&&e.name,t=$('fbT'),p=$('fbP');$('retry').hidden=!!w
   else{t.textContent="Camera didn't start";p.textContent='Tap Try again, or take a photo instead. ('+(n||'unknown')+')'}}
 function photoScreen(){showFb();$('retry').hidden=true;$('fbT').textContent='Fix a photo';$('fbP').textContent='Pick any photo. Best Shot finds the best crop, then fixes the light and colour.'}
 
-function visibleRect(){const vw=vid.videoWidth,vh=vid.videoHeight,cw=ov.clientWidth,ch=ov.clientHeight,s=Math.max(cw/vw,ch/vh),w=cw/s,h=ch/s;return{x:(vw-w)/2,y:(vh-h)/2,w,h}}
+// the frame on screen (display px) for the chosen photo shape
+function frameDisp(){const w=ov.clientWidth,h=ov.clientHeight,asp=CAM_ASPECTS[camAsp][1];
+  if(!asp)return{x:0,y:0,w,h};
+  const top=64,bottom=210,avail=h-top-bottom;let fw=w,fh=w/asp;
+  if(fh>h){fh=h;fw=h*asp}
+  const y=fh<=avail?top+(avail-fh)/2:Math.max(0,(h-fh)/2);
+  return{x:(w-fw)/2,y,w:fw,h:fh}}
+// the same frame in video pixels (after cover + digital zoom)
+function frameVid(){const vw=vid.videoWidth,vh=vid.videoHeight,cw=ov.clientWidth,ch=ov.clientHeight,s=Math.max(cw/vw,ch/vh)*zoom;
+  const ox=(vw-cw/s)/2,oy=(vh-ch/s)/2,f=frameDisp();
+  return{x:ox+f.x/s,y:oy+f.y/s,w:f.w/s,h:f.h/s}}
 function setRing(score,good){const r=$('ring');r.style.strokeDashoffset=245*(1-clamp(score/100));r.style.stroke=good?'#ffd60a':'#fff';$('shut').classList.toggle('ready',good)}
+
+/* scene scan: pick a composition guide for what the camera sees */
+function chooseGuide(a,sb){
+  const near=(x,y)=>{let b=[1/3,1/3],d=9;for(const p of[[1/3,1/3],[2/3,1/3],[1/3,2/3],[2/3,2/3]]){const dd=Math.hypot(x-p[0],y-p[1]);if(dd<d){d=dd;b=p}}return b};
+  if(a.skin>.02)return{type:'portrait',name:'Portrait',target:[sb.cx<.5?1/3:2/3,1/3],tip:'Eyes on the top line'};
+  if(a.sym>.88&&Math.abs(sb.cx-.5)<.15)return{type:'sym',name:'Symmetry',target:[.5,.5],tip:'Line up the middle'};
+  if(a.dA>.03&&a.dB>.03)return{type:'lead',name:'Leading lines',target:[.5,.36],tip:'Follow the lines in'};
+  if(a.hz.s>2.2)return{type:'horizon',name:'Horizon',hy:a.hz.y<.5?1/3:2/3,target:near(sb.cx,sb.cy),tip:'Horizon on the line'};
+  const big=(sb.x1-sb.x0)>.5||(sb.y1-sb.y0)>.65;
+  return big?{type:'center',name:'Centre',target:[.5,.45],tip:'Fill the frame'}:{type:'thirds',name:'Rule of thirds',target:near(sb.cx,sb.cy),tip:'Subject on the dot'}}
+function startScan(){if(!camOK)return;scanning=1;scanStart=performance.now();guide=null;$('scanB').classList.add('on');$('scanHint').textContent='Scanning…'}
 
 function loop(){
   if(!camOK)return;
   if(!vid.videoWidth){loopT=setTimeout(loop,150);return}
-  const r=visibleRect(),a=analyze(vid,r.x,r.y,r.w,r.h,128,facing==='user'),sb=subject(a);
+  const r=frameVid(),a=analyze(vid,r.x,r.y,r.w,r.h,128,facing==='user'),sb=subject(a);
   let diff=0;if(prevL&&prevL.length===a.L.length){for(let i=0;i<a.L.length;i+=2)diff+=Math.abs(a.L[i]-prevL[i]);diff/=a.L.length/2}prevL=a.L;
+  const now=performance.now();
+  if(scanning&&now-scanStart>1100){scanning=0;guide=chooseGuide(a,sb);guideL=a.ml;$('scanHint').textContent=guide.name+' · tap ✦ to scan again';target=null;ema=0}
+  if(guide&&Math.abs(a.ml-guideL)>.2){guide=null;$('scanB').classList.remove('on');$('scanHint').textContent='New scene · tap ✦ to scan'}
   const bw=sb.x1-sb.x0,bh=sb.y1-sb.y0,area=bw*bh,big=bw>.5||bh>.65;
-  const pts=big?[[.5,.45]]:[[1/3,1/3],[2/3,1/3],[1/3,2/3],[2/3,2/3],[.5,.42]];
-  let best=pts[0],bd=9;for(const p of pts){let dd=Math.hypot(sb.cx-p[0],sb.cy-p[1]);if(p[0]===.5&&!big)dd+=.06;if(target&&p[0]===target[0]&&p[1]===target[1])dd-=.05;if(dd<bd){bd=dd;best=p}}
+  let best;
+  if(guide)best=guide.target;
+  else{const pts=big?[[.5,.45]]:[[1/3,1/3],[2/3,1/3],[1/3,2/3],[2/3,2/3],[.5,.42]];
+    let bd=9;best=pts[0];for(const p of pts){let dd=Math.hypot(sb.cx-p[0],sb.cy-p[1]);if(p[0]===.5&&!big)dd+=.06;if(target&&p[0]===target[0]&&p[1]===target[1])dd-=.05;if(dd<bd){bd=dd;best=p}}}
   target=best;
-  const dist=Math.hypot(sb.cx-best[0],sb.cy-best[1]),edge=(sb.x0<.03)+(sb.x1>.97)+(sb.y0<.03)+(sb.y1>.97);
+  let dist=Math.hypot(sb.cx-best[0],sb.cy-best[1]);
+  if(guide&&guide.type==='horizon')dist=Math.max(dist*.5,Math.abs(a.hz.y-guide.hy));
+  if(guide&&guide.type==='sym')dist=Math.max(Math.abs(sb.cx-.5),(1-a.sym)*1.2);
+  const edge=(sb.x0<.03)+(sb.x1>.97)+(sb.y0<.03)+(sb.y1>.97);
   const sc={comp:clamp(1-dist/.28),
-    size:area<.06?area/.06:(area>.6||edge>=3)?clamp(1-(area-.6)/.3-(edge>=3?.4:0)):1,
+    size:area<.06?area/.06:(area>.6||edge>=3)&&!(guide&&(guide.type==='horizon'||guide.type==='lead'||guide.type==='sym'))?clamp(1-(area-.6)/.3-(edge>=3?.4:0)):1,
     expo:clamp(1-Math.max(0,Math.abs(a.ml-.48)-.1)/.28-Math.max(0,a.hi-.06)*3),
     steady:clamp(1-(diff-.012)/.05),
     level:Math.abs(a.tilt)<1.5||Math.abs(a.tilt)>14?1:clamp(1-Math.abs(a.tilt)/14)};
   const W={comp:.35,size:.2,expo:.2,steady:.15,level:.1};
   let total=0,worst=null,wd=0;for(const k in W){total+=W[k]*sc[k];const def=W[k]*(1-sc[k]);if(def>wd){wd=def;worst=k}}
   total*=100;ema=ema?ema*.7+total*.3:total;
-  const good=ema>=80,user=facing==='user';let msg;
-  if(good)msg='Perfect — take it';
-  else if(worst==='comp'){const dx=sb.cx-best[0],dy=sb.cy-best[1];
-    msg=user?'Move into the circle':Math.abs(dx)>Math.abs(dy)?(dx<0?'Move left':'Move right'):(dy<0?'Tilt up':'Tilt down')}
+  const good=!scanning&&ema>=80,user=facing==='user';let msg;
+  if(scanning)msg='Scanning the scene…';
+  else if(good)msg='Perfect — take it';
+  else if(worst==='comp'){
+    if(guide&&guide.type==='horizon'&&Math.abs(a.hz.y-guide.hy)>.06)msg=a.hz.y<guide.hy?'Tilt up a little':'Tilt down a little';
+    else{const dx=sb.cx-best[0],dy=sb.cy-best[1];
+      msg=user?'Move into the circle':Math.abs(dx)>Math.abs(dy)?(dx<0?'Move left':'Move right'):(dy<0?'Tilt up':'Tilt down')}}
   else if(worst==='size')msg=area<.06?'Get closer':'Step back';
   else if(worst==='expo')msg=a.ml<.48?'Find more light':'Too bright';
   else if(worst==='steady')msg='Hold still';
   else msg='Straighten up';
   $('tip').textContent=msg;$('tip').classList.toggle('good',good);setRing(ema,good);
-  if(good){if(!goodSince){goodSince=performance.now();try{navigator.vibrate?.(25)}catch(e){}}}else goodSince=0;
-  last={sb,best,good,tilt:a.tilt};drawOverlay();
-  if(good&&$('autoB').getAttribute('aria-pressed')==='true'&&performance.now()-goodSince>800&&!snapping){snap();return}
+  if(good){if(!goodSince){goodSince=now;try{navigator.vibrate?.(25)}catch(e){}}}else goodSince=0;
+  last={sb,best,good,tilt:a.tilt,hz:a.hz};drawOverlay();
+  if(good&&$('autoB').getAttribute('aria-pressed')==='true'&&now-goodSince>800&&!snapping){snap();return}
   loopT=setTimeout(loop,110)}
 
 function drawOverlay(){
   const dpr=devicePixelRatio||1,w=ov.clientWidth,h=ov.clientHeight;
   if(ov.width!==Math.round(w*dpr)||ov.height!==Math.round(h*dpr)){ov.width=Math.round(w*dpr);ov.height=Math.round(h*dpr)}
-  octx.setTransform(dpr,0,0,dpr,0,0);octx.clearRect(0,0,w,h);if(!last)return;
-  const{sb,best,good}=last,col=good?'#ffd60a':'#fff';
-  octx.strokeStyle='rgba(255,255,255,.16)';octx.lineWidth=1;octx.beginPath();
-  for(const f of[1/3,2/3]){octx.moveTo(w*f,0);octx.lineTo(w*f,h);octx.moveTo(0,h*f);octx.lineTo(w,h*f)}octx.stroke();
-  const tx=best[0]*w,ty=best[1]*h,sx=sb.cx*w,sy=sb.cy*h;
-  // soft target
-  octx.lineWidth=2;octx.strokeStyle=col;octx.globalAlpha=good?1:.85;octx.beginPath();octx.arc(tx,ty,good?30:22,0,7);octx.stroke();
+  octx.setTransform(dpr,0,0,dpr,0,0);octx.clearRect(0,0,w,h);
+  const F=frameDisp();
+  // dim outside the photo frame
+  octx.fillStyle='rgba(0,0,0,.72)';octx.beginPath();octx.rect(0,0,w,h);octx.rect(F.x+F.w,F.y,-F.w,F.h);octx.fill('evenodd');
+  if(!last)return;
+  const X=v=>F.x+v*F.w,Y=v=>F.y+v*F.h,{sb,best,good}=last,col=good?'#ffd60a':'#fff';
+  octx.lineWidth=1;octx.strokeStyle='rgba(255,255,255,.16)';octx.beginPath();
+  for(const f of[1/3,2/3]){octx.moveTo(X(f),F.y);octx.lineTo(X(f),F.y+F.h);octx.moveTo(F.x,Y(f));octx.lineTo(F.x+F.w,Y(f))}octx.stroke();
+  // scanning sweep
+  if(scanning){const t=((performance.now()-scanStart)/1100)%1,yy=Y(t);const g=octx.createLinearGradient(0,yy-40,0,yy);g.addColorStop(0,'rgba(255,214,10,0)');g.addColorStop(1,'rgba(255,214,10,.35)');
+    octx.fillStyle=g;octx.fillRect(F.x,yy-40,F.w,40);octx.fillStyle='#ffd60a';octx.fillRect(F.x,yy,F.w,2);return}
+  // composition guide lines
+  if(guide){octx.strokeStyle='rgba(255,214,10,.75)';octx.lineWidth=1.5;octx.setLineDash([]);octx.beginPath();
+    const t=guide.type;
+    if(t==='portrait'){octx.moveTo(F.x,Y(1/3));octx.lineTo(F.x+F.w,Y(1/3));octx.moveTo(X(guide.target[0]),F.y);octx.lineTo(X(guide.target[0]),F.y+F.h)}
+    else if(t==='sym'){octx.moveTo(X(.5),F.y);octx.lineTo(X(.5),F.y+F.h);octx.moveTo(F.x,Y(.5));octx.lineTo(F.x+F.w,Y(.5))}
+    else if(t==='lead'){const vx=X(guide.target[0]),vy=Y(guide.target[1]);octx.moveTo(F.x,F.y+F.h);octx.lineTo(vx,vy);octx.lineTo(F.x+F.w,F.y+F.h);octx.moveTo(X(.2),F.y+F.h);octx.lineTo(vx,vy);octx.lineTo(X(.8),F.y+F.h)}
+    else if(t==='horizon'){octx.moveTo(F.x,Y(guide.hy));octx.lineTo(F.x+F.w,Y(guide.hy))}
+    else if(t==='center'){octx.rect(X(.15),Y(.12),F.w*.7,F.h*.66)}
+    else{for(const f of[1/3,2/3]){octx.moveTo(X(f),F.y);octx.lineTo(X(f),F.y+F.h);octx.moveTo(F.x,Y(f));octx.lineTo(F.x+F.w,Y(f))}}
+    octx.stroke();
+    if(t==='horizon'&&last.hz.s>1.6){octx.strokeStyle='rgba(255,255,255,.7)';octx.setLineDash([4,6]);octx.beginPath();octx.moveTo(F.x,Y(last.hz.y));octx.lineTo(F.x+F.w,Y(last.hz.y));octx.stroke();octx.setLineDash([])}}
+  const tx=X(best[0]),ty=Y(best[1]),sx=X(sb.cx),sy=Y(sb.cy);
+  octx.lineWidth=2;octx.strokeStyle=col;octx.beginPath();octx.arc(tx,ty,good?30:22,0,7);octx.stroke();
   if(good){octx.fillStyle='rgba(255,214,10,.18)';octx.fill()}
-  octx.globalAlpha=1;
-  // dotted path from subject to target
   const d=Math.hypot(tx-sx,ty-sy);
   if(!good&&d>34){const n=Math.floor((d-30)/14);octx.fillStyle='rgba(255,255,255,.9)';
     for(let i=1;i<=n;i++){const t=i*14/d;octx.beginPath();octx.arc(sx+(tx-sx)*t,sy+(ty-sy)*t,2,0,7);octx.fill()}}
-  // subject dot
-  octx.fillStyle=col;octx.beginPath();octx.arc(sx,sy,good?0:6,0,7);octx.fill();
-  if(Math.abs(last.tilt)>=1.5&&Math.abs(last.tilt)<14){const an=-last.tilt/57.3,L=w*.18;octx.lineWidth=2;
-    octx.strokeStyle='rgba(255,255,255,.5)';octx.beginPath();octx.moveTo(w/2-L,h/2);octx.lineTo(w/2+L,h/2);octx.stroke();
-    octx.strokeStyle='#ffd60a';octx.beginPath();octx.moveTo(w/2-L*Math.cos(an),h/2-L*Math.sin(an));octx.lineTo(w/2+L*Math.cos(an),h/2+L*Math.sin(an));octx.stroke()}}
+  if(!good){octx.fillStyle=col;octx.beginPath();octx.arc(sx,sy,6,0,7);octx.fill()}
+  if(Math.abs(last.tilt)>=1.5&&Math.abs(last.tilt)<14){const an=-last.tilt/57.3,L=F.w*.18,cx=X(.5),cy=Y(.5);octx.lineWidth=2;
+    octx.strokeStyle='rgba(255,255,255,.5)';octx.beginPath();octx.moveTo(cx-L,cy);octx.lineTo(cx+L,cy);octx.stroke();
+    octx.strokeStyle='#ffd60a';octx.beginPath();octx.moveTo(cx-L*Math.cos(an),cy-L*Math.sin(an));octx.lineTo(cx+L*Math.cos(an),cy+L*Math.sin(an));octx.stroke()}}
 
+let counting=0;
 function snap(){
   if(!camOK){$('fCap').click();return}
-  snapping=true;const r=visibleRect(),c=document.createElement('canvas');c.width=Math.round(r.w);c.height=Math.round(r.h);
+  if(counting)return;
+  if(timer){counting=timer;const c=$('count');c.hidden=false;c.textContent=counting;
+    const tick=()=>{counting--;if(counting>0){c.textContent=counting;setTimeout(tick,1000)}else{c.hidden=true;capture()}};setTimeout(tick,1000);return}
+  capture()}
+function capture(){
+  if(!camOK)return;
+  snapping=true;const r=frameVid(),c=document.createElement('canvas');c.width=Math.round(r.w);c.height=Math.round(r.h);
   const x=c.getContext('2d');if(facing==='user'){x.translate(c.width,0);x.scale(-1,1)}
   x.drawImage(vid,r.x,r.y,r.w,r.h,0,0,c.width,c.height);
   const f=$('flash');f.style.transition='none';f.style.opacity=.85;requestAnimationFrame(()=>{f.style.transition='';f.style.opacity=0});
@@ -400,9 +492,14 @@ function loadFile(f){if(!f)return;const u=URL.createObjectURL(f),im=new Image();
 /* ---------- events ---------- */
 ['fCap','fPick','fPick2'].forEach(id=>$(id).addEventListener('change',e=>{loadFile(e.target.files[0]);e.target.value=''}));
 $('shut').addEventListener('click',snap);
-$('retry').addEventListener('click',startCam);
-$('lens').addEventListener('click',nextLens);
-$('flip').addEventListener('click',()=>{facing=facing==='user'?'environment':'user';$('flip').setAttribute('aria-label',facing==='user'?'Switch to back camera':'Switch to selfie camera');startCam()});
+$('retry').addEventListener('click',()=>startCam());
+$('zooms').addEventListener('click',e=>{const b=e.target.closest('button');if(b)setZoom(+b.dataset.i)});
+$('scanB').addEventListener('click',startScan);
+const aspLabel=()=>{$('aspB').textContent=CAM_ASPECTS[camAsp][0]};aspLabel();
+$('aspB').addEventListener('click',()=>{camAsp=(camAsp+1)%CAM_ASPECTS.length;store.set('bs-casp',camAsp);aspLabel();guide=null;$('scanB').classList.remove('on');prevL=null;drawOverlay()});
+$('timerB').addEventListener('click',()=>{timer=timer===0?3:timer===3?10:0;$('timerT').textContent=timer?timer+'s':'';$('timerB').setAttribute('aria-label',timer?'Timer '+timer+' seconds':'Timer off')});
+$('torchB').addEventListener('click',async()=>{torchOn=!torchOn;try{await stream.getVideoTracks()[0].applyConstraints({advanced:[{torch:torchOn}]})}catch(e){torchOn=false}$('torchB').setAttribute('aria-pressed',torchOn)});
+$('flip').addEventListener('click',()=>{zoom=1;facing=facing==='user'?'environment':'user';$('flip').setAttribute('aria-label',facing==='user'?'Switch to back camera':'Switch to selfie camera');startCam()});
 $('autoB').addEventListener('click',e=>{const on=e.currentTarget.getAttribute('aria-pressed')!=='true';e.currentTarget.setAttribute('aria-pressed',on);toast(on?'Auto on: it snaps when the shot is perfect':'Auto off')});
 $('back').addEventListener('click',toCam);
 $('tCam').addEventListener('click',()=>{$('tCam').setAttribute('aria-pressed',true);$('tPhoto').setAttribute('aria-pressed',false);startCam()});
