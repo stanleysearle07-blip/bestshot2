@@ -1,0 +1,401 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Best Shot camera</title>
+<meta name="claude:search" content="A smart camera app that watches the live camera, scores the framing, light and steadiness, and guides you with arrows to the best shot before you take it. After the photo it auto-crops and auto-edits it (brightness, colour, contrast, sharpness). You can also load an existing photo and it crops it to the best composition. Dark camera-style interface with a yellow shutter.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--bg:#0b0b0c;--panel:#17171a;--line:#2a2a2f;--ink:#f4f4f2;--dim:#9a9aa2;--acc:#ffd60a;--bad:#ff5a4e;--ok:#3ddc84}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 Outfit,system-ui,sans-serif;overflow:hidden;-webkit-tap-highlight-color:transparent}
+button,label.btn{font:inherit;color:inherit;cursor:pointer}
+button:focus-visible,label.btn:focus-within,input:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+#app{height:100dvh;display:flex;flex-direction:column;max-width:900px;margin:0 auto}
+header{display:flex;align-items:center;justify-content:space-between;padding:10px 16px;gap:12px}
+h1{font-size:22px;font-weight:800;margin:0;letter-spacing:-.01em}
+h1 b{color:var(--acc)}
+.tabs{display:flex;background:var(--panel);border-radius:99px;padding:3px}
+.tabs button{border:0;background:none;padding:8px 16px;border-radius:99px;min-height:40px;color:var(--dim);font-weight:600}
+.tabs button[aria-pressed=true]{background:var(--ink);color:#000}
+main{flex:1;position:relative;display:flex;flex-direction:column;min-height:0}
+#stage{flex:1;position:relative;overflow:hidden;background:#000;border-radius:18px;margin:0 10px;min-height:0}
+#stage video,#stage canvas{position:absolute;inset:0;width:100%;height:100%}
+#stage video{object-fit:cover}
+#stage video.mirror{transform:scaleX(-1)}
+#hud{position:absolute;left:0;right:0;top:12px;display:flex;justify-content:center;pointer-events:none}
+#tip{background:rgba(0,0,0,.62);backdrop-filter:blur(8px);padding:8px 16px;border-radius:99px;font-weight:600;font-size:17px;display:flex;align-items:center;gap:10px;transition:background .2s}
+#tip.good{background:var(--acc);color:#000}
+#meters{position:absolute;left:12px;right:12px;bottom:12px;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;pointer-events:none}
+.m{background:rgba(0,0,0,.55);border-radius:10px;padding:6px 8px;font-size:13px}
+.m i{display:block;height:4px;border-radius:2px;background:#333;margin-top:4px;overflow:hidden}
+.m i s{display:block;height:100%;background:var(--ok);transition:width .25s}
+#fallback{position:absolute;inset:0;display:none;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:24px;gap:16px;background:radial-gradient(circle at 50% 35%,#2b2a1a,#000 70%)}
+#fallback.on{display:flex}
+#fallback svg{width:min(46%,220px);height:auto}
+#fallback p{margin:0;max-width:34ch;color:var(--dim)}
+#fallback strong{display:block;color:var(--ink);font-size:20px;margin-bottom:4px}
+.row{display:flex;gap:10px;flex-wrap:wrap;justify-content:center}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:46px;padding:0 18px;border-radius:99px;border:1px solid var(--line);background:var(--panel);font-weight:600}
+.btn.pri{background:var(--acc);color:#000;border-color:var(--acc)}
+.btn input{position:absolute;width:1px;height:1px;opacity:0}
+#bar{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;padding:14px 20px 18px;gap:10px}
+#bar .l{justify-self:start}#bar .r{justify-self:end}
+#shutter{width:78px;height:78px;border-radius:50%;border:4px solid var(--ink);background:none;padding:5px;position:relative}
+#shutter span{display:block;width:100%;height:100%;border-radius:50%;background:var(--ink);transition:transform .1s,background .2s}
+#shutter:active span{transform:scale(.88)}
+#shutter.ready{border-color:var(--acc)}#shutter.ready span{background:var(--acc)}
+.round{width:52px;height:52px;border-radius:50%;padding:0;border:1px solid var(--line);background:var(--panel);display:inline-flex;align-items:center;justify-content:center;position:relative}
+.round svg{width:24px;height:24px}
+.round input{position:absolute;width:1px;height:1px;opacity:0}
+.auto{display:flex;align-items:center;gap:8px;font-size:14px;color:var(--dim)}
+.auto input{width:20px;height:20px;accent-color:var(--acc)}
+#result{display:none;flex:1;flex-direction:column;min-height:0;padding:0 10px 14px;gap:10px}
+#result.on{display:flex}
+#view{flex:1;min-height:0;position:relative;display:flex;align-items:center;justify-content:center;background:#000;border-radius:18px;overflow:hidden}
+#view canvas,#view img{max-width:100%;max-height:100%;display:block}
+#view img{position:absolute;inset:0;margin:auto}
+#badge{position:absolute;top:10px;left:10px;background:rgba(0,0,0,.6);padding:4px 12px;border-radius:99px;font-size:13px;font-weight:600}
+#score{position:absolute;top:10px;right:10px;background:var(--acc);color:#000;padding:4px 12px;border-radius:99px;font-size:13px;font-weight:800}
+#notes{display:flex;gap:6px;flex-wrap:wrap;font-size:13px}
+#notes span{background:var(--panel);border:1px solid var(--line);padding:4px 10px;border-radius:99px;color:var(--dim)}
+.chips{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none}
+.chips button{flex:none;min-height:40px;padding:0 14px;border-radius:99px;border:1px solid var(--line);background:var(--panel);font-weight:600;font-size:14px}
+.chips button[aria-pressed=true]{background:var(--ink);color:#000;border-color:var(--ink)}
+.ctl{display:flex;align-items:center;gap:12px;font-size:14px;color:var(--dim)}
+.ctl input[type=range]{flex:1;accent-color:var(--acc);height:28px}
+.acts{display:flex;gap:8px;flex-wrap:wrap}
+.acts .btn{flex:1 1 120px}
+#toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--ink);color:#000;padding:10px 18px;border-radius:99px;font-weight:600;opacity:0;transition:opacity .25s;pointer-events:none;max-width:90vw;text-align:center}
+#toast.on{opacity:1}
+#flash{position:fixed;inset:0;background:#fff;opacity:0;pointer-events:none;transition:opacity .3s}
+#busy{position:absolute;inset:0;display:none;align-items:center;justify-content:center;background:rgba(0,0,0,.6);font-weight:600}
+#busy.on{display:flex}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<div id="app">
+  <header>
+    <h1>Best <b>Shot</b></h1>
+    <div class="tabs" role="group" aria-label="Mode">
+      <button id="tCam" aria-pressed="true">Camera</button>
+      <button id="tPhoto" aria-pressed="false">Fix a photo</button>
+    </div>
+  </header>
+  <main>
+    <section id="live" style="display:flex;flex-direction:column;flex:1;min-height:0">
+      <div id="stage">
+        <video id="vid" playsinline muted autoplay></video>
+        <canvas id="ov"></canvas>
+        <div id="hud"><div id="tip">Starting camera…</div></div>
+        <div id="meters"></div>
+        <div id="fallback">
+          <svg viewBox="0 0 120 90" aria-hidden="true"><rect x="6" y="18" width="108" height="66" rx="12" fill="none" stroke="#ffd60a" stroke-width="5"/><path d="M40 18l8-12h24l8 12" fill="none" stroke="#ffd60a" stroke-width="5" stroke-linejoin="round"/><circle cx="60" cy="51" r="19" fill="none" stroke="#f4f4f2" stroke-width="5"/><circle cx="60" cy="51" r="7" fill="#ffd60a"/><path d="M14 30h12M94 30h12" stroke="#f4f4f2" stroke-width="3" opacity=".5"/></svg>
+          <div><strong id="fbTitle">Live camera isn't allowed here</strong><p id="fbText">This viewer blocks the live camera. Tap the shutter to open your phone's camera instead. Best Shot will still find the best crop and edit it.</p></div>
+          <div class="row">
+            <button class="btn pri" id="retry" hidden>Try again</button>
+            <label class="btn pri">Take a photo<input id="fCap" type="file" accept="image/*" capture="environment"></label>
+            <label class="btn">Choose a photo<input id="fPick" type="file" accept="image/*"></label>
+          </div>
+        </div>
+      </div>
+      <div id="bar">
+        <div class="l">
+          <label class="round" title="Choose a photo" aria-label="Choose a photo"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="9" cy="10" r="2"/><path d="M21 16l-5-5-9 9"/></svg><input id="fPick2" type="file" accept="image/*"></label>
+        </div>
+        <button id="shutter" aria-label="Take photo"><span></span></button>
+        <div class="r" style="display:flex;align-items:center;gap:12px">
+          <label class="auto"><input type="checkbox" id="autoSnap"> Auto</label>
+          <button class="round" id="flip" aria-label="Switch camera"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><path d="M9 13a3 3 0 0 1 5-2m1 2a3 3 0 0 1-5 2"/><path d="M14 9v2h-2M10 17v-2h2"/></svg></button>
+        </div>
+      </div>
+    </section>
+    <section id="result">
+      <div id="view">
+        <canvas id="out"></canvas>
+        <span id="badge">Edited</span><span id="score"></span>
+        <div id="busy">Finding the best shot…</div>
+      </div>
+      <div id="notes"></div>
+      <div class="chips" id="aspects" role="group" aria-label="Crop shape"></div>
+      <div class="ctl"><span>Edit strength</span><input type="range" id="strength" min="0" max="100" value="80" aria-label="Edit strength"><span id="sv">80%</span></div>
+      <div class="acts">
+        <button class="btn" id="hold">Hold for original</button>
+        <button class="btn" id="back">Retake</button>
+        <button class="btn pri" id="save">Save photo</button>
+      </div>
+    </section>
+  </main>
+</div>
+<div id="flash"></div>
+<div id="toast" role="status"></div>
+<script>
+{
+const $=id=>document.getElementById(id);
+const vid=$('vid'),ov=$('ov'),octx=ov.getContext('2d');
+const clamp=(v,a=0,b=1)=>Math.max(a,Math.min(b,v));
+let stream=null,facing='environment',camOK=false,loopT=0,prevL=null,ema=0,goodSince=0,target=null,last=null,snapping=false;
+let src=null,srcFromCam=false,cropped=null,edited=null,curAspect='auto',notes=[],downloads=null,outBlobUrl=null;
+
+/* ---------- toast ---------- */
+let tt;function toast(m){const t=$('toast');t.textContent=m;t.classList.add('on');clearTimeout(tt);tt=setTimeout(()=>t.classList.remove('on'),2600)}
+
+/* ---------- analysis core ---------- */
+const ac=document.createElement('canvas'),actx=ac.getContext('2d',{willReadFrequently:true});
+function boxBlur(a,W,H,r){const t=new Float32Array(a.length);
+  for(let y=0;y<H;y++){let s=0,o=y*W;for(let x=-r;x<=r;x++)s+=a[o+clamp(x,0,W-1)];
+    for(let x=0;x<W;x++){t[o+x]=s/(2*r+1);s+=a[o+Math.min(x+r+1,W-1)]-a[o+Math.max(x-r,0)]}}
+  for(let x=0;x<W;x++){let s=0;for(let y=-r;y<=r;y++)s+=t[clamp(y,0,H-1)*W+x];
+    for(let y=0;y<H;y++){a[y*W+x]=s/(2*r+1);s+=t[Math.min(y+r+1,H-1)*W+x]-t[Math.max(y-r,0)*W+x]}}}
+// draws rect (sx,sy,sw,sh) of source into W-wide grid and builds a saliency map
+function analyze(s,sx,sy,sw,sh,W,mirror){
+  const H=Math.max(8,Math.round(W*sh/sw));ac.width=W;ac.height=H;
+  actx.save();if(mirror){actx.translate(W,0);actx.scale(-1,1)}
+  actx.drawImage(s,sx,sy,sw,sh,0,0,W,H);actx.restore();
+  const d=actx.getImageData(0,0,W,H).data,n=W*H,L=new Float32Array(n),sk=new Float32Array(n);
+  let mr=0,mg=0,mb=0,ml=0,hi=0,lo=0;
+  for(let i=0,p=0;i<n;i++,p+=4){const r=d[p],g=d[p+1],b=d[p+2],l=(.299*r+.587*g+.114*b)/255;L[i]=l;mr+=r;mg+=g;mb+=b;ml+=l;
+    if(l>.96)hi++;if(l<.04)lo++;
+    const cb=128-.169*r-.331*g+.5*b,cr=128+.5*r-.419*g-.081*b;sk[i]=(cb>77&&cb<127&&cr>137&&cr<173&&l>.2)?1:0}
+  mr/=n;mg/=n;mb/=n;ml/=n;
+  const sal=new Float32Array(n);let mxG=1e-6,mxD=1e-6;const G=new Float32Array(n),D=new Float32Array(n);
+  let angs=[],lap=0;
+  for(let y=1;y<H-1;y++)for(let x=1;x<W-1;x++){const i=y*W+x;
+    const gx=L[i-W+1]+2*L[i+1]+L[i+W+1]-L[i-W-1]-2*L[i-1]-L[i+W-1];
+    const gy=L[i+W-1]+2*L[i+W]+L[i+W+1]-L[i-W-1]-2*L[i-W]-L[i-W+1];
+    const m=Math.hypot(gx,gy);G[i]=m;if(m>mxG)mxG=m;
+    const lp=4*L[i]-L[i-1]-L[i+1]-L[i-W]-L[i+W];lap+=lp*lp;
+    if(m>.35&&Math.abs(gy)>Math.abs(gx)*2.5)angs.push(Math.atan(gx/gy)*57.3)}
+  // centre-surround colour contrast: pixel vs its wide neighbourhood (big flat areas score low)
+  const R=new Float32Array(n),Gc=new Float32Array(n),B=new Float32Array(n);
+  for(let i=0,p=0;i<n;i++,p+=4){R[i]=d[p];Gc[i]=d[p+1];B[i]=d[p+2]}
+  const rad=Math.max(2,Math.round(W/7));boxBlur(R,W,H,rad);boxBlur(Gc,W,H,rad);boxBlur(B,W,H,rad);
+  for(let i=0,p=0;i<n;i++,p+=4){const v=Math.hypot(d[p]-R[i],d[p+1]-Gc[i],d[p+2]-B[i])+.25*Math.hypot(d[p]-mr,d[p+1]-mg,d[p+2]-mb);D[i]=v;if(v>mxD)mxD=v}
+  for(let y=0;y<H;y++)for(let x=0;x<W;x++){const i=y*W+x,dx=x/W-.5,dy=y/H-.5;
+    sal[i]=(.45*G[i]/mxG+.4*D[i]/mxD+.45*sk[i])*(1-.6*(dx*dx+dy*dy))}
+  boxBlur(sal,W,H,Math.max(1,Math.round(W/36)));
+  // tilt: median angle of strong near-horizontal edges
+  let tilt=0;if(angs.length>n*.015){angs.sort((a,b)=>a-b);tilt=angs[angs.length>>1]}
+  return{W,H,L,sal,ml,hi:hi/n,lo:lo/n,tilt,lap:lap/n,skin:sk.reduce((a,b)=>a+b,0)/n}}
+
+function subject(a){const{W,H,sal}=a,s=[...sal].sort((x,y)=>x-y),t=s[Math.floor(s.length*.8)];
+  let sw=0,sx=0,sy=0;const mx=new Float32Array(W),my=new Float32Array(H);
+  for(let y=0;y<H;y++)for(let x=0;x<W;x++){const v=sal[y*W+x]-t;if(v>0){sw+=v;sx+=v*x;sy+=v*y;mx[x]+=v;my[y]+=v}}
+  if(sw<=0)return{cx:.5,cy:.5,x0:.25,x1:.75,y0:.25,y1:.75};
+  const q=(m,N,f)=>{let c=0;for(let i=0;i<N;i++){c+=m[i];if(c>=sw*f)return i/N}return 1};
+  return{cx:sx/sw/W,cy:sy/sw/H,x0:q(mx,W,.06),x1:q(mx,W,.94),y0:q(my,H,.06),y1:q(my,H,.94)}}
+
+/* ---------- live camera ---------- */
+async function startCam(){
+  stopCam();$('tip').textContent='Starting camera…';
+  try{
+    if(!navigator.mediaDevices?.getUserMedia)throw new Error('none');
+    try{stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:facing,width:{ideal:1920},height:{ideal:1080}},audio:false})}
+    catch(e1){if(e1&&e1.name==='NotAllowedError')throw e1;stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:facing},audio:false})}
+    vid.srcObject=stream;await vid.play();camOK=true;$('fallback').classList.remove('on');
+    vid.classList.toggle('mirror',facing==='user');$('hud').style.display='';$('meters').style.display='';
+    prevL=null;target=null;loop();
+  }catch(e){camOK=false;showFallback();camMsg(e)}}
+function camMsg(e){const n=e&&e.name,t=$('fbTitle'),p=$('fbText');$('retry').hidden=!!window.claude;
+  if(window.claude){t.textContent="Live camera isn't allowed here";p.textContent="This viewer blocks the live camera. Tap the shutter to open your phone's camera instead. Best Shot will still find the best crop and edit it."}
+  else if(n==='NotAllowedError'||n==='SecurityError'){t.textContent='Camera permission is blocked';p.textContent='Tap the icon left of the web address, then Permissions, then Camera, and choose Allow. Also check your phone settings: Apps, then your browser, then Permissions, then Camera. Then tap Try again.'}
+  else if(n==='NotReadableError'||n==='AbortError'){t.textContent='The camera is busy';p.textContent='Another app or tab may be using the camera. Close it, then tap Try again.'}
+  else if(n==='NotFoundError'||n==='OverconstrainedError'){t.textContent='No camera found';p.textContent='This device has no camera this page can use. You can still choose a photo to fix.'}
+  else if(!window.isSecureContext){t.textContent='Open the https:// address';p.textContent='The live camera only works on a secure https:// web address.'}
+  else{t.textContent="Couldn't start the camera";p.textContent='Tap Try again. If it still fails, use Take a photo instead. ('+(n||'unknown error')+')'}}
+function stopCam(){clearTimeout(loopT);if(stream)stream.getTracks().forEach(t=>t.stop());stream=null}
+function showFallback(){$('fallback').classList.add('on');$('hud').style.display='none';$('meters').style.display='none';octx.clearRect(0,0,ov.width,ov.height)}
+// the part of the video actually visible with object-fit:cover
+function visibleRect(){const vw=vid.videoWidth,vh=vid.videoHeight,cw=ov.clientWidth,ch=ov.clientHeight,s=Math.max(cw/vw,ch/vh),w=cw/s,h=ch/s;return{x:(vw-w)/2,y:(vh-h)/2,w,h}}
+
+const METERS=[['comp','Framing'],['size','Distance'],['expo','Light'],['steady','Steady']];
+$('meters').innerHTML=METERS.map(([k,l])=>`<div class="m">${l}<i><s id="m_${k}" style="width:0"></s></i></div>`).join('');
+
+function loop(){
+  if(!camOK||!vid.videoWidth){loopT=setTimeout(loop,150);return}
+  const r=visibleRect(),a=analyze(vid,r.x,r.y,r.w,r.h,128,facing==='user'),sb=subject(a);
+  // motion
+  let diff=0;if(prevL&&prevL.length===a.L.length){for(let i=0;i<a.L.length;i+=2)diff+=Math.abs(a.L[i]-prevL[i]);diff/=a.L.length/2}prevL=a.L;
+  const bw=sb.x1-sb.x0,bh=sb.y1-sb.y0,area=bw*bh,big=bw>.5||bh>.65;
+  const pts=big?[[.5,.45]]:[[1/3,1/3],[2/3,1/3],[1/3,2/3],[2/3,2/3],[.5,.42]];
+  let best=pts[0],bd=9;for(const p of pts){let dd=Math.hypot(sb.cx-p[0],sb.cy-p[1]);if(p[0]===.5&&!big)dd+=.06;if(target&&p[0]===target[0]&&p[1]===target[1])dd-=.05;if(dd<bd){bd=dd;best=p}}
+  target=best;
+  const dist=Math.hypot(sb.cx-best[0],sb.cy-best[1]);
+  const edge=(sb.x0<.03)+(sb.x1>.97)+(sb.y0<.03)+(sb.y1>.97);
+  const sc={comp:clamp(1-dist/.28),
+    size:area<.06?area/.06:(area>.6||edge>=3)?clamp(1-(area-.6)/.3-(edge>=3?.4:0)):1,
+    expo:clamp(1-Math.max(0,Math.abs(a.ml-.48)-.1)/.28-Math.max(0,a.hi-.06)*3),
+    steady:clamp(1-(diff-.012)/.05),
+    level:Math.abs(a.tilt)<1.5||Math.abs(a.tilt)>14?1:clamp(1-Math.abs(a.tilt)/14)};
+  const W={comp:.35,size:.2,expo:.2,steady:.15,level:.1};
+  let total=0,worst=null,wd=0;for(const k in W){total+=W[k]*sc[k];const def=W[k]*(1-sc[k]);if(def>wd){wd=def;worst=k}}
+  total*=100;ema=ema?ema*.7+total*.3:total;
+  for(const[k]of METERS){const el=$('m_'+k);el.style.width=Math.round(sc[k]*100)+'%';el.style.background=sc[k]>.75?'var(--ok)':sc[k]>.45?'var(--acc)':'var(--bad)'}
+  const good=ema>=80,user=facing==='user';
+  let msg;
+  if(good)msg='Perfect — take it!';
+  else if(worst==='comp'){const dx=sb.cx-best[0],dy=sb.cy-best[1];
+    if(user)msg='Move into the circle';
+    else msg=Math.abs(dx)>Math.abs(dy)?(dx<0?'← Move phone left':'Move phone right →'):(dy<0?'↑ Tilt phone up':'↓ Tilt phone down')}
+  else if(worst==='size')msg=area<.06?'Move closer':'Step back a bit';
+  else if(worst==='expo')msg=a.ml<.48?'Too dark — find more light':'Too bright — turn from the light';
+  else if(worst==='steady')msg='Hold still…';
+  else msg=a.tilt>0?'Tilt to level ↺':'Tilt to level ↻';
+  $('tip').innerHTML='';const sc2=document.createElement('b');sc2.textContent=Math.round(ema);$('tip').append(sc2,document.createTextNode(' '+msg));
+  $('tip').classList.toggle('good',good);$('shutter').classList.toggle('ready',good);
+  if(good){if(!goodSince){goodSince=performance.now();navigator.vibrate?.(30)}}else goodSince=0;
+  last={sb,best,good,tilt:a.tilt,score:Math.round(ema)};drawOverlay();
+  if(good&&$('autoSnap').checked&&performance.now()-goodSince>800&&!snapping){snap();return}
+  loopT=setTimeout(loop,110)}
+
+function drawOverlay(){
+  const dpr=devicePixelRatio||1,w=ov.clientWidth,h=ov.clientHeight;
+  if(ov.width!==Math.round(w*dpr)){ov.width=Math.round(w*dpr);ov.height=Math.round(h*dpr)}
+  octx.setTransform(dpr,0,0,dpr,0,0);octx.clearRect(0,0,w,h);if(!last)return;
+  const{sb,best,good}=last;
+  octx.strokeStyle='rgba(255,255,255,.28)';octx.lineWidth=1;octx.beginPath();
+  for(const f of[1/3,2/3]){octx.moveTo(w*f,0);octx.lineTo(w*f,h);octx.moveTo(0,h*f);octx.lineTo(w,h*f)}octx.stroke();
+  const tx=best[0]*w,ty=best[1]*h,sx=sb.cx*w,sy=sb.cy*h,col=good?'#ffd60a':'#fff';
+  // subject box corners
+  const x0=sb.x0*w,y0=sb.y0*h,x1=sb.x1*w,y1=sb.y1*h,c=Math.min(22,(x1-x0)/4,(y1-y0)/4);
+  octx.strokeStyle=good?'#ffd60a':'rgba(255,255,255,.7)';octx.lineWidth=3;octx.beginPath();
+  [[x0,y0,1,1],[x1,y0,-1,1],[x0,y1,1,-1],[x1,y1,-1,-1]].forEach(([x,y,a,b])=>{octx.moveTo(x+a*c,y);octx.lineTo(x,y);octx.lineTo(x,y+b*c)});octx.stroke();
+  // target ring
+  octx.strokeStyle=col;octx.lineWidth=3;octx.setLineDash(good?[]:[6,6]);octx.beginPath();octx.arc(tx,ty,26,0,7);octx.stroke();octx.setLineDash([]);
+  if(!good&&Math.hypot(tx-sx,ty-sy)>30){octx.strokeStyle='rgba(255,214,10,.9)';octx.lineWidth=3;octx.beginPath();octx.moveTo(sx,sy);octx.lineTo(tx,ty);octx.stroke();
+    const an=Math.atan2(ty-sy,tx-sx);octx.fillStyle='#ffd60a';octx.beginPath();octx.moveTo(tx-26*Math.cos(an),ty-26*Math.sin(an));
+    octx.lineTo(tx-40*Math.cos(an)+8*Math.sin(an),ty-40*Math.sin(an)-8*Math.cos(an));octx.lineTo(tx-40*Math.cos(an)-8*Math.sin(an),ty-40*Math.sin(an)+8*Math.cos(an));octx.fill()}
+  octx.fillStyle=col;octx.beginPath();octx.arc(sx,sy,7,0,7);octx.fill();
+  // level line
+  if(Math.abs(last.tilt)>=1.5&&Math.abs(last.tilt)<14){const a=-last.tilt/57.3,L=w*.22;octx.strokeStyle='#ff5a4e';octx.lineWidth=2;octx.beginPath();octx.moveTo(w/2-L*Math.cos(a),h/2-L*Math.sin(a));octx.lineTo(w/2+L*Math.cos(a),h/2+L*Math.sin(a));octx.stroke();
+    octx.strokeStyle='rgba(255,255,255,.8)';octx.beginPath();octx.moveTo(w/2-L,h/2);octx.lineTo(w/2+L,h/2);octx.stroke()}}
+
+function snap(){
+  if(!camOK){$('fCap').click();return}
+  snapping=true;const r=visibleRect(),c=document.createElement('canvas');c.width=Math.round(r.w);c.height=Math.round(r.h);
+  const x=c.getContext('2d');if(facing==='user'){x.translate(c.width,0);x.scale(-1,1)}
+  x.drawImage(vid,r.x,r.y,r.w,r.h,0,0,c.width,c.height);
+  $('flash').style.transition='none';$('flash').style.opacity=.9;requestAnimationFrame(()=>{$('flash').style.transition='';$('flash').style.opacity=0});
+  const sc=last?.score;stopCam();camOK=false;snapping=false;openResult(c,true,sc)}
+
+/* ---------- smart crop ---------- */
+const ASPECTS=[['auto','Auto'],['orig','Original'],['1','Square'],['0.8','4:5'],['0.5625','9:16'],['1.7778','16:9'],['1.5','3:2']];
+$('aspects').innerHTML=ASPECTS.map(([k,l])=>`<button data-a="${k}" aria-pressed="${k==='auto'}">${l}</button>`).join('');
+function smartCrop(a,aspects,minScale,origAsp){
+  const{W,H,sal}=a,W1=W+1,I=new Float64Array(W1*(H+1)),IX=new Float64Array(I.length),IY=new Float64Array(I.length);
+  for(let y=0;y<H;y++){let r=0,rx=0,ry=0;for(let x=0;x<W;x++){const v=sal[y*W+x];r+=v;rx+=v*x;ry+=v*y;const k=(y+1)*W1+x+1;I[k]=I[k-W1]+r;IX[k]=IX[k-W1]+rx;IY[k]=IY[k-W1]+ry}}
+  const S=(T,x,y,w,h)=>T[(y+h)*W1+x+w]-T[y*W1+x+w]-T[(y+h)*W1+x]+T[y*W1+x];
+  const tot=S(I,0,0,W,H)||1,mean=tot/(W*H);let best=null;
+  for(const asp of aspects){let cw,ch;if(W/H>asp){ch=H;cw=H*asp}else{cw=W;ch=W/asp}
+    for(let sc=1;sc>=minScale-1e-9;sc-=.05){const w=Math.max(4,Math.round(cw*sc)),h=Math.max(4,Math.round(ch*sc)),st=Math.max(1,Math.round(Math.min(W,H)/45)),b=Math.max(1,Math.round(Math.min(w,h)*.05));
+      for(let y=0;y<=H-h;y+=st)for(let x=0;x<=W-w;x+=st){
+        const s=S(I,x,y,w,h);if(s<=0)continue;
+        const cx=(S(IX,x,y,w,h)/s-x)/w,cy=(S(IY,x,y,w,h)/s-y)/h;
+        let pd=Math.hypot(cx-.5,cy-.45)+.04;for(const p of[[1/3,1/3],[2/3,1/3],[1/3,2/3],[2/3,2/3]])pd=Math.min(pd,Math.hypot(cx-p[0],cy-p[1]));
+        const dens=s/(w*h);let cut=0,sides=0;
+        if(x>0){cut+=S(I,x,y,b,h)/(b*h);sides++}if(x+w<W){cut+=S(I,x+w-b,y,b,h)/(b*h);sides++}
+        if(y>0){cut+=S(I,x,y,w,b)/(w*b);sides++}if(y+h<H){cut+=S(I,x,y+h-b,w,b)/(w*b);sides++}
+        const cutP=sides?clamp((cut/sides)/dens-.45,0,1.5):0;
+        const score=s/tot*.65+clamp(dens/mean,0,2.4)/2.4*.6+clamp(1-pd/.35)*.4-cutP*.55+sc*.06+(Math.abs(asp-origAsp)<.01?.05:0);
+        if(!best||score>best.score)best={score,x:x/W,y:y/H,w:w/W,h:h/H,asp}}}}
+  return best}
+
+/* ---------- auto edit ---------- */
+function autoEdit(c){
+  const w=c.width,h=c.height,x=c.getContext('2d',{willReadFrequently:true}),img=x.getImageData(0,0,w,h),d=img.data,n=w*h;
+  let mr=0,mg=0,mb=0,cnt=0;const hist=new Uint32Array(256);
+  for(let p=0;p<d.length;p+=16){mr+=d[p];mg+=d[p+1];mb+=d[p+2];hist[(.299*d[p]+.587*d[p+1]+.114*d[p+2])|0]++;cnt++}
+  mr/=cnt;mg/=cnt;mb/=cnt;const avg=(mr+mg+mb)/3;
+  const gain=m=>clamp(1+(avg/Math.max(m,1)-1)*.55,.86,1.16),gr=gain(mr),gg=gain(mg),gb=gain(mb);
+  const pct=f=>{let c=0;for(let i=0;i<256;i++){c+=hist[i];if(c>=cnt*f)return i}return 255};
+  const lo=Math.min(pct(.004),45)*.85,hi=Math.max(pct(.996),190)+(255-Math.max(pct(.996),190))*.15;
+  let m=0;for(let i=0;i<256;i++)m+=hist[i]*clamp((i-lo)/(hi-lo));m/=cnt;
+  let g=Math.log(.47)/Math.log(clamp(m,.05,.95));g=clamp(1+(clamp(g,.62,1.5)-1)*.75,.65,1.4);
+  const curve=v=>v+.5*v*(1-v)*(2*v-1)*.55;
+  const lut=gn=>{const t=new Uint8ClampedArray(256);for(let i=0;i<256;i++){let v=clamp((i*gn-lo)/(hi-lo));v=Math.pow(v,1/g);t[i]=curve(v)*255}return t};
+  const LR=lut(gr),LG=lut(gg),LB=lut(gb);
+  const o=new Uint8ClampedArray(d.length),cxm=w/2,cym=h/2,rr=cxm*cxm+cym*cym;
+  for(let y=0,p=0;y<h;y++)for(let xx=0;xx<w;xx++,p+=4){
+    let r=LR[d[p]],G=LG[d[p+1]],b=LB[d[p+2]];
+    const mx=Math.max(r,G,b),mn=Math.min(r,G,b),l=.299*r+.587*G+.114*b;
+    let amt=.38*(1-(mx-mn)/255);if(r>G&&G>b&&r-b>20&&r-b<120)amt*=.45;
+    r=l+(r-l)*(1+amt);G=l+(G-l)*(1+amt);b=l+(b-l)*(1+amt);
+    const dx=xx-cxm,dy=y-cym,v=1-.14*Math.pow((dx*dx+dy*dy)/rr,1.4);
+    o[p]=r*v;o[p+1]=G*v;o[p+2]=b*v;o[p+3]=255}
+  // unsharp (3x3)
+  const k=Math.max(w,h)>1600?.6:.45,f=new Uint8ClampedArray(o);
+  for(let y=1;y<h-1;y++)for(let xx=1;xx<w-1;xx++){const p=(y*w+xx)*4;
+    for(let ch=0;ch<3;ch++){const q=p+ch,s=o[q-4]+o[q+4]+o[q-w*4]+o[q+w*4]+o[q-w*4-4]+o[q-w*4+4]+o[q+w*4-4]+o[q+w*4+4];f[q]=o[q]+k*(o[q]-s/8)}}
+  const outc=document.createElement('canvas');outc.width=w;outc.height=h;outc.getContext('2d').putImageData(new ImageData(f,w,h),0,0);
+  const nt=[],bri=Math.round((Math.pow(curve(Math.pow(m,1/g)),1)-(avg/255))*100);
+  if(Math.abs(bri)>=3)nt.push(bri>0?`Brighter +${bri}%`:`Darker ${bri}%`);
+  if(gb-gr>.03)nt.push('Cooler colour');else if(gr-gb>.03)nt.push('Warmer colour');else nt.push('White balance checked');
+  nt.push('More contrast','Colour boost','Sharpened','Soft vignette');
+  return{c:outc,notes:nt}}
+
+/* ---------- result view ---------- */
+function setMode(cam){$('tCam').setAttribute('aria-pressed',cam);$('tPhoto').setAttribute('aria-pressed',!cam)}
+function openResult(canvas,fromCam,liveScore){
+  src=canvas;srcFromCam=fromCam;$('live').style.display='none';$('result').classList.add('on');
+  curAspect='auto';[...$('aspects').children].forEach(b=>b.setAttribute('aria-pressed',b.dataset.a==='auto'));
+  $('score').textContent=liveScore?`Shot score ${liveScore}`:'';$('score').style.display=liveScore?'':'none';
+  process()}
+function process(){
+  $('busy').classList.add('on');
+  setTimeout(()=>{
+    const sw=src.width,sh=src.height,orig=sw/sh,a=analyze(src,0,0,sw,sh,200,false);
+    let asps;if(curAspect==='auto')asps=[orig,1,.8,1.5,1.7778,.5625,.75,1.3333];else if(curAspect==='orig')asps=[orig];else asps=[+curAspect];
+    const min=curAspect==='orig'?(srcFromCam?.85:.55):(srcFromCam?.65:.5);
+    const cr=smartCrop(a,asps,min,orig)||{x:0,y:0,w:1,h:1,asp:orig};
+    let cx=cr.x*sw,cy=cr.y*sh,cw=cr.w*sw,ch=cr.h*sh;const lim=2400/Math.max(cw,ch),s=Math.min(1,lim);
+    cropped=document.createElement('canvas');cropped.width=Math.round(cw*s);cropped.height=Math.round(ch*s);
+    cropped.getContext('2d').drawImage(src,cx,cy,cw,ch,0,0,cropped.width,cropped.height);
+    const e=autoEdit(cropped);edited=e.c;
+    const kept=Math.round(cr.w*cr.h*100),nm=ASPECTS.find(([k])=>k!=='auto'&&k!=='orig'&&Math.abs(+k-cr.asp)<.01);
+    notes=[kept>=97?'No crop needed':`Cropped to ${nm?nm[1]:(Math.abs(cr.asp-orig)<.01?'best framing':'4:3')} (${kept}% kept)`,...e.notes];
+    if(curAspect==='auto'&&!nm&&Math.abs(cr.asp-orig)>=.01){const r=cr.asp>1?'4:3':'3:4';notes[0]=`Cropped to ${r} (${kept}% kept)`}
+    $('notes').innerHTML='';notes.forEach(t=>{const s=document.createElement('span');s.textContent=t;$('notes').append(s)});
+    render();$('busy').classList.remove('on')},30)}
+function render(orig){
+  const o=$('out'),st=orig?0:+$('strength').value/100;o.width=cropped.width;o.height=cropped.height;
+  const x=o.getContext('2d');x.drawImage(cropped,0,0);x.globalAlpha=st;x.drawImage(edited,0,0);x.globalAlpha=1;
+  $('badge').textContent=orig?'Original':st?'Edited':'No edits'}
+function backToCam(){$('result').classList.remove('on');$('live').style.display='flex';const im=$('view').querySelector('img');if(im)im.remove();
+  if($('tCam').getAttribute('aria-pressed')==='true')startCam();else{showFallback();$('retry').hidden=true;$('fbTitle').textContent='Fix a photo';$('fbText').textContent='Pick any photo. Best Shot finds the strongest crop, then fixes the light, colour and sharpness.'}}
+
+function loadFile(f){if(!f)return;const u=URL.createObjectURL(f),im=new Image();
+  im.onload=()=>{const c=document.createElement('canvas'),s=Math.min(1,4000/Math.max(im.naturalWidth,im.naturalHeight));c.width=Math.round(im.naturalWidth*s);c.height=Math.round(im.naturalHeight*s);c.getContext('2d').drawImage(im,0,0,c.width,c.height);URL.revokeObjectURL(u);stopCam();camOK=false;openResult(c,false)};
+  im.onerror=()=>toast('That file could not be opened as a photo');im.src=u}
+
+/* ---------- events ---------- */
+['fCap','fPick','fPick2'].forEach(id=>$(id).addEventListener('change',e=>{loadFile(e.target.files[0]);e.target.value=''}));
+$('shutter').addEventListener('click',snap);
+$('retry').addEventListener('click',()=>{setMode(true);startCam()});
+$('flip').addEventListener('click',()=>{facing=facing==='user'?'environment':'user';startCam()});
+$('back').addEventListener('click',backToCam);
+$('tCam').addEventListener('click',()=>{setMode(true);if($('result').classList.contains('on'))backToCam();else startCam()});
+$('tPhoto').addEventListener('click',()=>{setMode(false);stopCam();camOK=false;if($('result').classList.contains('on'))backToCam();else backToCam()});
+$('aspects').addEventListener('click',e=>{const b=e.target.closest('button');if(!b||!src)return;curAspect=b.dataset.a;[...$('aspects').children].forEach(x=>x.setAttribute('aria-pressed',x===b));process()});
+$('strength').addEventListener('input',e=>{$('sv').textContent=e.target.value+'%';if(cropped)render()});
+const hold=$('hold');['pointerdown','keydown'].forEach(ev=>hold.addEventListener(ev,e=>{if(e.key&&e.key!==' '&&e.key!=='Enter')return;cropped&&render(true)}));
+['pointerup','pointerleave','pointercancel','keyup','blur'].forEach(ev=>hold.addEventListener(ev,()=>cropped&&render()));
+$('save').addEventListener('click',()=>{
+  const o=$('out');o.toBlob(async b=>{if(!b)return;
+    const t=new Date(),p=v=>String(v).padStart(2,'0'),name=`bestshot-${t.getFullYear()}${p(t.getMonth()+1)}${p(t.getDate())}-${p(t.getHours())}${p(t.getMinutes())}${p(t.getSeconds())}.jpg`;
+    if(downloads){try{await downloads.save({filename:name,data:b});toast('Saved!');return}catch(err){if(err?.code==='declined')return;if(err?.code==='rate_limited'){toast('Wait a second, then try again');return}}}
+    if(window.claude){const im=document.createElement('img');if(outBlobUrl)URL.revokeObjectURL(outBlobUrl);outBlobUrl=URL.createObjectURL(b);im.src=outBlobUrl;im.alt='Your edited photo';$('view').querySelector('img')?.remove();$('view').append(im);toast('Press and hold the photo to save it');return}
+    const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download=name;document.body.append(a);a.click();a.remove();toast('Saved!')},'image/jpeg',.92)});
+addEventListener('resize',()=>last&&drawOverlay());
+document.addEventListener('visibilitychange',()=>{if(document.hidden)stopCam();else if($('live').style.display!=='none'&&$('tCam').getAttribute('aria-pressed')==='true')startCam()});
+
+startCam();
+if(window.claude?.use)window.claude.use('downloads').then(d=>{downloads=d}).catch(()=>{});
+}
+</script>
+</body>
+</html>
