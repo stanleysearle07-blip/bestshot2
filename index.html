@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#000000">
 <title>Best Shot camera</title>
-<meta name="claude:search" content="A smart camera app that watches the live camera and guides you to the best shot, with a score ring around the shutter and an on-screen target. After the photo it auto-crops and applies natural, vivid or mono edits. You can also load an existing photo and it crops it to the best composition. Minimal full-screen black camera interface with a yellow accent.">
+<meta name="claude:search" content="A smart camera app that guides you to the best shot: a scan button recognises the subject with on-device AI and names it, draws composition guides, and gives light tips like backlit or beautiful light. It has zoom buttons, photo shapes, a timer, edit presets (Clean, Coast, Dusk, Film, Mono) and finishing touches like warmth, a paper border, info text and a date stamp. It can also auto-crop an existing photo. Minimal black camera interface with a yellow accent.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;700&display=swap" rel="stylesheet">
 <style>
@@ -75,7 +75,11 @@ input[type=file]{position:absolute;width:1px;height:1px;opacity:0;pointer-events
 .chips::-webkit-scrollbar{display:none}
 .chips button{flex:none;min-height:38px;padding:0 14px;border-radius:99px;font-size:14px;font-weight:500;color:var(--dim);border:1px solid var(--line)}
 .chips button[aria-pressed=true]{color:#000;background:#fff;border-color:#fff}
-#looks button{min-width:72px}
+#looks button{min-width:64px}
+.panel{min-height:40px;display:flex;flex-direction:column;gap:10px}
+.tabs{align-self:center;background:rgba(255,255,255,.08)}
+.ctl{display:flex;align-items:center;gap:12px;font-size:14px;color:var(--dim);padding:0 4px}
+.ctl input{flex:1;accent-color:var(--acc);height:30px}#warmV{min-width:30px;text-align:right}
 .acts{display:grid;grid-template-columns:auto 1fr;gap:10px}
 #toast{position:fixed;z-index:9;left:50%;top:calc(70px + env(safe-area-inset-top));transform:translateX(-50%);background:#fff;color:#000;padding:10px 18px;border-radius:99px;font-weight:500;opacity:0;transition:opacity .25s;pointer-events:none;max-width:90vw;text-align:center}
 #toast.on{opacity:1}
@@ -127,8 +131,13 @@ input[type=file]{position:absolute;width:1px;height:1px;opacity:0;pointer-events
   </div>
   <div class="sheet">
     <div id="sum"></div>
-    <div class="chips" id="looks" role="group" aria-label="Edit look"></div>
-    <div class="chips" id="aspects" role="group" aria-label="Crop shape"></div>
+    <div class="panel" id="pLook"><div class="chips" id="looks" role="group" aria-label="Edit look"></div></div>
+    <div class="panel" id="pCrop" hidden><div class="chips" id="aspects" role="group" aria-label="Crop shape"></div></div>
+    <div class="panel" id="pFin" hidden>
+      <div class="ctl"><span>Warmth</span><input type="range" id="warm" min="-50" max="50" value="0" aria-label="Warmth"><span id="warmV">0</span></div>
+      <div class="chips" id="fins" role="group" aria-label="Finishing touches"><button data-f="paper">Paper border</button><button data-f="info">Info</button><button data-f="date">Date stamp</button></div>
+    </div>
+    <div class="seg tabs" id="tabs" role="tablist"><button data-t="pLook" aria-pressed="true">Look</button><button data-t="pCrop" aria-pressed="false">Crop</button><button data-t="pFin" aria-pressed="false">Finish</button></div>
     <div class="acts">
       <button class="btn" id="back">Retake</button>
       <button class="btn y" id="save">Save photo</button>
@@ -191,7 +200,7 @@ function analyze(s,sx,sy,sw,sh,W,mirror){
   const hz={y:hy/H,s:hs>0?hm/(hs/(H-4)):0};
   // left-right symmetry
   let sd=0;for(let y=0;y<H;y+=2)for(let x=0;x<W>>1;x+=2)sd+=Math.abs(L[y*W+x]-L[y*W+W-1-x]);sd/=(H/2)*(W/4);
-  return{W,H,L,sal,ml,hi:hi/n,lo:lo/n,tilt,lap:lap/n,skin:sk.reduce((a,b)=>a+b,0)/n,dA:dA/n,dB:dB/n,hz,sym:1-sd*4}}
+  return{W,H,L,sal,ml,hi:hi/n,lo:lo/n,tilt,lap:lap/n,skin:sk.reduce((a,b)=>a+b,0)/n,mr,mg,mb,dA:dA/n,dB:dB/n,hz,sym:1-sd*4}}
 
 function subject(a){const{W,H,sal}=a,s=[...sal].sort((x,y)=>x-y),t=s[Math.floor(s.length*.8)];
   let sw=0,sx=0,sy=0;const mx=new Float32Array(W),my=new Float32Array(H);
@@ -199,6 +208,47 @@ function subject(a){const{W,H,sal}=a,s=[...sal].sort((x,y)=>x-y),t=s[Math.floor(
   if(sw<=0)return{cx:.5,cy:.5,x0:.25,x1:.75,y0:.25,y1:.75};
   const q=(m,N,f)=>{let c=0;for(let i=0;i<N;i++){c+=m[i];if(c>=sw*f)return i/N}return 1};
   return{cx:sx/sw/W,cy:sy/sw/H,x0:q(mx,W,.06),x1:q(mx,W,.94),y0:q(my,H,.06),y1:q(my,H,.94)}}
+
+/* ---------- on-device AI: finds and names the subject ---------- */
+const GCS='https://storage.googleapis.com/tfjs-models/';
+const LABELS=["tench", "goldfish", "great white shark", "tiger shark", "hammerhead", "electric ray", "stingray", "cock", "hen", "ostrich", "brambling", "goldfinch", "house finch", "junco", "indigo bunting", "robin", "bulbul", "jay", "magpie", "chickadee", "water ouzel", "kite", "bald eagle", "vulture", "great grey owl", "European fire salamander", "common newt", "eft", "spotted salamander", "axolotl", "bullfrog", "tree frog", "tailed frog", "loggerhead", "leatherback turtle", "mud turtle", "terrapin", "box turtle", "banded gecko", "common iguana", "American chameleon", "whiptail", "agama", "frilled lizard", "alligator lizard", "Gila monster", "green lizard", "African chameleon", "Komodo dragon", "African crocodile", "American alligator", "triceratops", "thunder snake", "ringneck snake", "hognose snake", "green snake", "king snake", "garter snake", "water snake", "vine snake", "night snake", "boa constrictor", "rock python", "Indian cobra", "green mamba", "sea snake", "horned viper", "diamondback", "sidewinder", "trilobite", "harvestman", "scorpion", "black and gold garden spider", "barn spider", "garden spider", "black widow", "tarantula", "wolf spider", "tick", "centipede", "black grouse", "ptarmigan", "ruffed grouse", "prairie chicken", "peacock", "quail", "partridge", "African grey", "macaw", "sulphur-crested cockatoo", "lorikeet", "coucal", "bee eater", "hornbill", "hummingbird", "jacamar", "toucan", "drake", "red-breasted merganser", "goose", "black swan", "tusker", "echidna", "platypus", "wallaby", "koala", "wombat", "jelly fish", "sea anemone", "brain coral", "flatworm", "nematode", "conch", "snail", "slug", "sea slug", "chiton", "chambered nautilus", "Dungeness crab", "rock crab", "fiddler crab", "king crab", "American lobster", "spiny lobster", "crayfish", "hermit crab", "isopod", "white stork", "black stork", "spoonbill", "flamingo", "little blue heron", "American egret", "bittern", "crane", "limpkin", "European gallinule", "American coot", "bustard", "ruddy turnstone", "red-backed sandpiper", "redshank", "dowitcher", "oystercatcher", "pelican", "king penguin", "albatross", "grey whale", "killer whale", "dugong", "sea lion", "Chihuahua", "Japanese spaniel", "Maltese dog", "Pekinese", "Shih-Tzu", "Blenheim spaniel", "papillon", "toy terrier", "Rhodesian ridgeback", "Afghan hound", "basset", "beagle", "bloodhound", "bluetick", "black-and-tan coonhound", "Walker hound", "English foxhound", "redbone", "borzoi", "Irish wolfhound", "Italian greyhound", "whippet", "Ibizan hound", "Norwegian elkhound", "otterhound", "Saluki", "Scottish deerhound", "Weimaraner", "Staffordshire bullterrier", "American Staffordshire terrier", "Bedlington terrier", "Border terrier", "Kerry blue terrier", "Irish terrier", "Norfolk terrier", "Norwich terrier", "Yorkshire terrier", "wire-haired fox terrier", "Lakeland terrier", "Sealyham terrier", "Airedale", "cairn", "Australian terrier", "Dandie Dinmont", "Boston bull", "miniature schnauzer", "giant schnauzer", "standard schnauzer", "Scotch terrier", "Tibetan terrier", "silky terrier", "soft-coated wheaten terrier", "West Highland white terrier", "Lhasa", "flat-coated retriever", "curly-coated retriever", "golden retriever", "Labrador retriever", "Chesapeake Bay retriever", "German short-haired pointer", "vizsla", "English setter", "Irish setter", "Gordon setter", "Brittany spaniel", "clumber", "English springer", "Welsh springer spaniel", "cocker spaniel", "Sussex spaniel", "Irish water spaniel", "kuvasz", "schipperke", "groenendael", "malinois", "briard", "kelpie", "komondor", "Old English sheepdog", "Shetland sheepdog", "collie", "Border collie", "Bouvier des Flandres", "Rottweiler", "German shepherd", "Doberman", "miniature pinscher", "Greater Swiss Mountain dog", "Bernese mountain dog", "Appenzeller", "EntleBucher", "boxer", "bull mastiff", "Tibetan mastiff", "French bulldog", "Great Dane", "Saint Bernard", "Eskimo dog", "malamute", "Siberian husky", "dalmatian", "affenpinscher", "basenji", "pug", "Leonberg", "Newfoundland", "Great Pyrenees", "Samoyed", "Pomeranian", "chow", "keeshond", "Brabancon griffon", "Pembroke", "Cardigan", "toy poodle", "miniature poodle", "standard poodle", "Mexican hairless", "timber wolf", "white wolf", "red wolf", "coyote", "dingo", "dhole", "African hunting dog", "hyena", "red fox", "kit fox", "Arctic fox", "grey fox", "tabby", "tiger cat", "Persian cat", "Siamese cat", "Egyptian cat", "cougar", "lynx", "leopard", "snow leopard", "jaguar", "lion", "tiger", "cheetah", "brown bear", "American black bear", "ice bear", "sloth bear", "mongoose", "meerkat", "tiger beetle", "ladybug", "ground beetle", "long-horned beetle", "leaf beetle", "dung beetle", "rhinoceros beetle", "weevil", "fly", "bee", "ant", "grasshopper", "cricket", "walking stick", "cockroach", "mantis", "cicada", "leafhopper", "lacewing", "dragonfly", "damselfly", "admiral", "ringlet", "monarch", "cabbage butterfly", "sulphur butterfly", "lycaenid", "starfish", "sea urchin", "sea cucumber", "wood rabbit", "hare", "Angora", "hamster", "porcupine", "fox squirrel", "marmot", "beaver", "guinea pig", "sorrel", "zebra", "hog", "wild boar", "warthog", "hippopotamus", "ox", "water buffalo", "bison", "ram", "bighorn", "ibex", "hartebeest", "impala", "gazelle", "Arabian camel", "llama", "weasel", "mink", "polecat", "black-footed ferret", "otter", "skunk", "badger", "armadillo", "three-toed sloth", "orangutan", "gorilla", "chimpanzee", "gibbon", "siamang", "guenon", "patas", "baboon", "macaque", "langur", "colobus", "proboscis monkey", "marmoset", "capuchin", "howler monkey", "titi", "spider monkey", "squirrel monkey", "Madagascar cat", "indri", "Indian elephant", "African elephant", "lesser panda", "giant panda", "barracouta", "eel", "coho", "rock beauty", "anemone fish", "sturgeon", "gar", "lionfish", "puffer", "abacus", "abaya", "academic gown", "accordion", "acoustic guitar", "aircraft carrier", "airliner", "airship", "altar", "ambulance", "amphibian", "analog clock", "apiary", "apron", "ashcan", "assault rifle", "backpack", "bakery", "balance beam", "balloon", "ballpoint", "Band Aid", "banjo", "bannister", "barbell", "barber chair", "barbershop", "barn", "barometer", "barrel", "barrow", "baseball", "basketball", "bassinet", "bassoon", "bathing cap", "bath towel", "bathtub", "beach wagon", "beacon", "beaker", "bearskin", "beer bottle", "beer glass", "bell cote", "bib", "bicycle-built-for-two", "bikini", "binder", "binoculars", "birdhouse", "boathouse", "bobsled", "bolo tie", "bonnet", "bookcase", "bookshop", "bottlecap", "bow", "bow tie", "brass", "brassiere", "breakwater", "breastplate", "broom", "bucket", "buckle", "bulletproof vest", "bullet train", "butcher shop", "cab", "caldron", "candle", "cannon", "canoe", "can opener", "cardigan", "car mirror", "carousel", "carpenter's kit", "carton", "car wheel", "cash machine", "cassette", "cassette player", "castle", "catamaran", "CD player", "cello", "cellular telephone", "chain", "chainlink fence", "chain mail", "chain saw", "chest", "chiffonier", "chime", "china cabinet", "Christmas stocking", "church", "cinema", "cleaver", "cliff dwelling", "cloak", "clog", "cocktail shaker", "coffee mug", "coffeepot", "coil", "combination lock", "computer keyboard", "confectionery", "container ship", "convertible", "corkscrew", "cornet", "cowboy boot", "cowboy hat", "cradle", "crane", "crash helmet", "crate", "crib", "Crock Pot", "croquet ball", "crutch", "cuirass", "dam", "desk", "desktop computer", "dial telephone", "diaper", "digital clock", "digital watch", "dining table", "dishrag", "dishwasher", "disk brake", "dock", "dogsled", "dome", "doormat", "drilling platform", "drum", "drumstick", "dumbbell", "Dutch oven", "electric fan", "electric guitar", "electric locomotive", "entertainment center", "envelope", "espresso maker", "face powder", "feather boa", "file", "fireboat", "fire engine", "fire screen", "flagpole", "flute", "folding chair", "football helmet", "forklift", "fountain", "fountain pen", "four-poster", "freight car", "French horn", "frying pan", "fur coat", "garbage truck", "gasmask", "gas pump", "goblet", "go-kart", "golf ball", "golfcart", "gondola", "gong", "gown", "grand piano", "greenhouse", "grille", "grocery store", "guillotine", "hair slide", "hair spray", "half track", "hammer", "hamper", "hand blower", "hand-held computer", "handkerchief", "hard disc", "harmonica", "harp", "harvester", "hatchet", "holster", "home theater", "honeycomb", "hook", "hoopskirt", "horizontal bar", "horse cart", "hourglass", "iPod", "iron", "jack-o'-lantern", "jean", "jeep", "jersey", "jigsaw puzzle", "jinrikisha", "joystick", "kimono", "knee pad", "knot", "lab coat", "ladle", "lampshade", "laptop", "lawn mower", "lens cap", "letter opener", "library", "lifeboat", "lighter", "limousine", "liner", "lipstick", "Loafer", "lotion", "loudspeaker", "loupe", "lumbermill", "magnetic compass", "mailbag", "mailbox", "maillot", "maillot", "manhole cover", "maraca", "marimba", "mask", "matchstick", "maypole", "maze", "measuring cup", "medicine chest", "megalith", "microphone", "microwave", "military uniform", "milk can", "minibus", "miniskirt", "minivan", "missile", "mitten", "mixing bowl", "mobile home", "Model T", "modem", "monastery", "monitor", "moped", "mortar", "mortarboard", "mosque", "mosquito net", "motor scooter", "mountain bike", "mountain tent", "mouse", "mousetrap", "moving van", "muzzle", "nail", "neck brace", "necklace", "nipple", "notebook", "obelisk", "oboe", "ocarina", "odometer", "oil filter", "organ", "oscilloscope", "overskirt", "oxcart", "oxygen mask", "packet", "paddle", "paddlewheel", "padlock", "paintbrush", "pajama", "palace", "panpipe", "paper towel", "parachute", "parallel bars", "park bench", "parking meter", "passenger car", "patio", "pay-phone", "pedestal", "pencil box", "pencil sharpener", "perfume", "Petri dish", "photocopier", "pick", "pickelhaube", "picket fence", "pickup", "pier", "piggy bank", "pill bottle", "pillow", "ping-pong ball", "pinwheel", "pirate", "pitcher", "plane", "planetarium", "plastic bag", "plate rack", "plow", "plunger", "Polaroid camera", "pole", "police van", "poncho", "pool table", "pop bottle", "pot", "potter's wheel", "power drill", "prayer rug", "printer", "prison", "projectile", "projector", "puck", "punching bag", "purse", "quill", "quilt", "racer", "racket", "radiator", "radio", "radio telescope", "rain barrel", "recreational vehicle", "reel", "reflex camera", "refrigerator", "remote control", "restaurant", "revolver", "rifle", "rocking chair", "rotisserie", "rubber eraser", "rugby ball", "rule", "running shoe", "safe", "safety pin", "saltshaker", "sandal", "sarong", "sax", "scabbard", "scale", "school bus", "schooner", "scoreboard", "screen", "screw", "screwdriver", "seat belt", "sewing machine", "shield", "shoe shop", "shoji", "shopping basket", "shopping cart", "shovel", "shower cap", "shower curtain", "ski", "ski mask", "sleeping bag", "slide rule", "sliding door", "slot", "snorkel", "snowmobile", "snowplow", "soap dispenser", "soccer ball", "sock", "solar dish", "sombrero", "soup bowl", "space bar", "space heater", "space shuttle", "spatula", "speedboat", "spider web", "spindle", "sports car", "spotlight", "stage", "steam locomotive", "steel arch bridge", "steel drum", "stethoscope", "stole", "stone wall", "stopwatch", "stove", "strainer", "streetcar", "stretcher", "studio couch", "stupa", "submarine", "suit", "sundial", "sunglass", "sunglasses", "sunscreen", "suspension bridge", "swab", "sweatshirt", "swimming trunks", "swing", "switch", "syringe", "table lamp", "tank", "tape player", "teapot", "teddy", "television", "tennis ball", "thatch", "theater curtain", "thimble", "thresher", "throne", "tile roof", "toaster", "tobacco shop", "toilet seat", "torch", "totem pole", "tow truck", "toyshop", "tractor", "trailer truck", "tray", "trench coat", "tricycle", "trimaran", "tripod", "triumphal arch", "trolleybus", "trombone", "tub", "turnstile", "typewriter keyboard", "umbrella", "unicycle", "upright", "vacuum", "vase", "vault", "velvet", "vending machine", "vestment", "viaduct", "violin", "volleyball", "waffle iron", "wall clock", "wallet", "wardrobe", "warplane", "washbasin", "washer", "water bottle", "water jug", "water tower", "whiskey jug", "whistle", "wig", "window screen", "window shade", "Windsor tie", "wine bottle", "wing", "wok", "wooden spoon", "wool", "worm fence", "wreck", "yawl", "yurt", "web site", "comic book", "crossword puzzle", "street sign", "traffic light", "book jacket", "menu", "plate", "guacamole", "consomme", "hot pot", "trifle", "ice cream", "ice lolly", "French loaf", "bagel", "pretzel", "cheeseburger", "hotdog", "mashed potato", "head cabbage", "broccoli", "cauliflower", "zucchini", "spaghetti squash", "acorn squash", "butternut squash", "cucumber", "artichoke", "bell pepper", "cardoon", "mushroom", "Granny Smith", "strawberry", "orange", "lemon", "fig", "pineapple", "banana", "jackfruit", "custard apple", "pomegranate", "hay", "carbonara", "chocolate sauce", "dough", "meat loaf", "pizza", "potpie", "burrito", "red wine", "espresso", "cup", "eggnog", "alp", "bubble", "cliff", "coral reef", "geyser", "lakeside", "promontory", "sandbar", "seashore", "valley", "volcano", "ballplayer", "groom", "scuba diver", "rapeseed", "daisy", "yellow lady's slipper", "corn", "acorn", "hip", "buckeye", "coral fungus", "agaric", "gyromitra", "stinkhorn", "earthstar", "hen-of-the-woods", "bolete", "ear", "toilet tissue"];
+const AI={st:'idle',p:null,det:null,cls:null,box:null,boxT:0,res:null,pending:false,busy:false,prog:0,failToast:false};
+const PRI={person:3,dog:2.5,cat:2.5,bird:2.2,horse:2,car:2,motorcycle:2,bicycle:1.8,truck:1.6,bus:1.6,boat:1.8,airplane:1.8,cake:1.6,pizza:1.6,cup:1.2,'potted plant':1.3,teddy:1.5};
+function loadScript(u){return new Promise((ok,no)=>{const s=document.createElement('script');s.src=u;s.onload=ok;s.onerror=()=>no(new Error('script'));document.head.append(s)})}
+function loadAI(){
+  if(AI.p)return AI.p;AI.st='loading';
+  AI.p=(async()=>{try{
+    if(!window.tf)await loadScript('https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.22.0/dist/tf.min.js');
+    if(!window.cocoSsd)await loadScript('https://cdn.jsdelivr.net/npm/@tensorflow-models/coco-ssd@2.2.3/dist/coco-ssd.min.js');
+    const[det,cls]=await Promise.all([cocoSsd.load({base:'lite_mobilenet_v2'}),tf.loadLayersModel(GCS+'tfjs/mobilenet_v1_1.0_224/model.json',{onProgress:f=>{AI.prog=f}})]);
+    AI.det=det;AI.cls=cls;tf.tidy(()=>cls.predict(tf.zeros([1,224,224,3])));AI.st='ready';return true
+  }catch(e){AI.st='fail';return false}})();
+  return AI.p}
+const aic=document.createElement('canvas'),aix=aic.getContext('2d',{willReadFrequently:true}),c224=document.createElement('canvas');c224.width=c224.height=224;const x224=c224.getContext('2d',{willReadFrequently:true});
+function colourName(r,g,b){r/=255;g/=255;b/=255;const mx=Math.max(r,g,b),mn=Math.min(r,g,b),l=(mx+mn)/2,d=mx-mn,s=d===0?0:d/(1-Math.abs(2*l-1));
+  if(l>.78&&s<.25)return'white';if(l<.16)return'black';if(s<.16)return l>.55?'silver':'grey';
+  let h=d===0?0:mx===r?((g-b)/d)%6:mx===g?(b-r)/d+2:(r-g)/d+4;h=(h*60+360)%360;
+  if(h<15||h>=345)return l<.35?'dark red':'red';if(h<40)return l<.4?'brown':'orange';if(h<65)return'yellow';if(h<160)return'green';if(h<200)return'teal';if(h<255)return'blue';if(h<290)return'purple';return'pink'}
+// look at a region of a source: find the main subject, and (optionally) name it
+async function aiLook(s,sx,sy,sw,sh,mirror,name){
+  if(AI.st!=='ready')return null;
+  const k=Math.min(1,480/Math.max(sw,sh));aic.width=Math.max(16,Math.round(sw*k));aic.height=Math.max(16,Math.round(sh*k));
+  aix.save();if(mirror){aix.translate(aic.width,0);aix.scale(-1,1)}aix.drawImage(s,sx,sy,sw,sh,0,0,aic.width,aic.height);aix.restore();
+  const W=aic.width,H=aic.height,preds=await AI.det.detect(aic,8,.35);
+  let best=null,bs=0;for(const p of preds){const[x,y,w,h]=p.bbox,a=(w*h)/(W*H),cx=(x+w/2)/W-.5,cy=(y+h/2)/H-.5,sc=p.score*Math.sqrt(a)*(PRI[p.class]||1)*(1-.5*(cx*cx+cy*cy));if(sc>bs){bs=sc;best=p}}
+  const res={cls:best?best.class:'',box:best?{x:best.bbox[0]/W,y:best.bbox[1]/H,w:best.bbox[2]/W,h:best.bbox[3]/H}:null,label:''};
+  if(!name)return res;
+  // name it: classify the subject crop (or the whole frame if nothing was found)
+  let bx=0,by=0,bw=W,bh=H;if(best){const[x,y,w,h]=best.bbox,p=.1;bx=Math.max(0,x-w*p);by=Math.max(0,y-h*p);bw=Math.min(W-bx,w*(1+2*p));bh=Math.min(H-by,h*(1+2*p))}
+  x224.drawImage(aic,bx,by,bw,bh,0,0,224,224);
+  const probs=tf.tidy(()=>AI.cls.predict(tf.browser.fromPixels(c224).toFloat().div(127.5).sub(1).expandDims()).dataSync());
+  let ti=0;for(let i=1;i<probs.length;i++)if(probs[i]>probs[ti])ti=i;
+  let col='';if(best){const d=aix.getImageData(Math.round(bx+bw*.3),Math.round(by+bh*.3),Math.max(1,Math.round(bw*.4)),Math.max(1,Math.round(bh*.4))).data;let r=0,g=0,b=0,n=0;for(let i=0;i<d.length;i+=16){r+=d[i];g+=d[i+1];b+=d[i+2];n++}col=colourName(r/n,g/n,b/n)}
+  if(best&&best.class==='person')res.label='person';
+  else if(probs[ti]>.18)res.label=(col&&best?col+' ':'')+LABELS[ti];
+  else if(best)res.label=(col?col+' ':'')+best.class;
+  else res.label=probs[ti]>.1?LABELS[ti]:'';
+  return res}
 
 /* ---------- camera ---------- */
 const camNum=d=>{const m=/camera2?\s*(\d+)/i.exec(d.label||'');return m?+m[1]:50};
@@ -279,23 +329,38 @@ function frameVid(){const vw=vid.videoWidth,vh=vid.videoHeight,cw=ov.clientWidth
 function setRing(score,good){const r=$('ring');r.style.strokeDashoffset=245*(1-clamp(score/100));r.style.stroke=good?'#ffd60a':'#fff';$('shut').classList.toggle('ready',good)}
 
 /* scene scan: pick a composition guide for what the camera sees */
-function chooseGuide(a,sb){
+function chooseGuide(a,sb,res){
   const near=(x,y)=>{let b=[1/3,1/3],d=9;for(const p of[[1/3,1/3],[2/3,1/3],[1/3,2/3],[2/3,2/3]]){const dd=Math.hypot(x-p[0],y-p[1]);if(dd<d){d=dd;b=p}}return b};
-  if(a.skin>.02)return{type:'portrait',name:'Portrait',target:[sb.cx<.5?1/3:2/3,1/3],tip:'Eyes on the top line'};
+  const ab=res&&res.box,aa=ab?ab.w*ab.h:0;
+  if(res&&res.cls==='person'||(!res&&a.skin>.02))return{type:'portrait',name:'Portrait',target:[sb.cx<.5?1/3:2/3,1/3],tip:'Eyes on the top line'};
+  if(aa>.4)return{type:'center',name:'Centre',target:[.5,.48],tip:'Fill the frame'};
   if(a.sym>.88&&Math.abs(sb.cx-.5)<.15)return{type:'sym',name:'Symmetry',target:[.5,.5],tip:'Line up the middle'};
   if(a.dA>.03&&a.dB>.03)return{type:'lead',name:'Leading lines',target:[.5,.36],tip:'Follow the lines in'};
   if(a.hz.s>2.2)return{type:'horizon',name:'Horizon',hy:a.hz.y<.5?1/3:2/3,target:near(sb.cx,sb.cy),tip:'Horizon on the line'};
   const big=(sb.x1-sb.x0)>.5||(sb.y1-sb.y0)>.65;
   return big?{type:'center',name:'Centre',target:[.5,.45],tip:'Fill the frame'}:{type:'thirds',name:'Rule of thirds',target:near(sb.cx,sb.cy),tip:'Subject on the dot'}}
-function startScan(){if(!camOK)return;scanning=1;scanStart=performance.now();guide=null;$('scanB').classList.add('on');$('scanHint').textContent='Scanning…'}
+function boxSb(b,cls){const fy=cls==='person'?.18:.5;return{cx:b.x+b.w/2,cy:b.y+b.h*fy,x0:b.x,x1:b.x+b.w,y0:b.y,y1:b.y+b.h}}
+function startScan(){if(!camOK)return;scanning=1;scanStart=performance.now();guide=null;AI.box=null;AI.res=null;AI.pending=false;$('scanB').classList.add('on');$('scanHint').textContent='Scanning…';
+  if(AI.st==='idle')loadAI()}
 
 function loop(){
   if(!camOK)return;
   if(!vid.videoWidth){loopT=setTimeout(loop,150);return}
-  const r=frameVid(),a=analyze(vid,r.x,r.y,r.w,r.h,128,facing==='user'),sb=subject(a);
+  const r=frameVid(),a=analyze(vid,r.x,r.y,r.w,r.h,128,facing==='user');let sb=subject(a);
   let diff=0;if(prevL&&prevL.length===a.L.length){for(let i=0;i<a.L.length;i+=2)diff+=Math.abs(a.L[i]-prevL[i]);diff/=a.L.length/2}prevL=a.L;
   const now=performance.now();
-  if(scanning&&now-scanStart>1100){scanning=0;guide=chooseGuide(a,sb);guideL=a.ml;$('scanHint').textContent=guide.name+' · tap ✦ to scan again';target=null;ema=0}
+  if(scanning&&now-scanStart>1100){
+    if(AI.st==='ready'&&!AI.pending&&!AI.res){AI.pending=true;aiLook(vid,r.x,r.y,r.w,r.h,facing==='user',true).then(x=>{AI.res=x||{cls:'',box:null,label:''}}).catch(()=>{AI.res={cls:'',box:null,label:''}})}
+    const done=AI.st==='fail'||AI.st==='idle'||(AI.st==='ready'&&AI.res);
+    if(AI.st==='fail'&&!AI.failToast){AI.failToast=true;toast("AI couldn't load here, using basic mode")}
+    if(done){scanning=0;const res=AI.st==='ready'?AI.res:null;
+      if(res&&res.box){AI.box=res.box;AI.boxT=now;AI.cls0=res.cls}
+      guide=chooseGuide(a,res&&res.box?boxSb(res.box,res.cls):sb,res);guideL=a.ml;guide.label=res&&res.label||'';
+      $('scanHint').textContent=(guide.label?guide.label+' · ':'')+guide.name+' · tap ✦ to rescan';target=null;ema=0}}
+  // keep following the AI subject while a guide is active
+  if(guide&&AI.st==='ready'&&AI.cls0&&!AI.busy&&now-AI.boxT>700){AI.busy=true;aiLook(vid,r.x,r.y,r.w,r.h,facing==='user',false).then(x=>{if(x&&x.box&&x.cls===AI.cls0){AI.box=x.box;AI.boxT=performance.now()}}).catch(()=>{}).finally(()=>{AI.busy=false})}
+  const aiOn=guide&&AI.box&&now-AI.boxT<2500;
+  if(aiOn)sb=boxSb(AI.box,AI.cls0);
   if(guide&&Math.abs(a.ml-guideL)>.2){guide=null;$('scanB').classList.remove('on');$('scanHint').textContent='New scene · tap ✦ to scan'}
   const bw=sb.x1-sb.x0,bh=sb.y1-sb.y0,area=bw*bh,big=bw>.5||bh>.65;
   let best;
@@ -308,27 +373,33 @@ function loop(){
   if(guide&&guide.type==='sym')dist=Math.max(Math.abs(sb.cx-.5),(1-a.sym)*1.2);
   const edge=(sb.x0<.03)+(sb.x1>.97)+(sb.y0<.03)+(sb.y1>.97);
   const sc={comp:clamp(1-dist/.28),
-    size:area<.06?area/.06:(area>.6||edge>=3)&&!(guide&&(guide.type==='horizon'||guide.type==='lead'||guide.type==='sym'))?clamp(1-(area-.6)/.3-(edge>=3?.4:0)):1,
+    size:area<.06?area/.06:(area>.6||edge>=3)&&!(guide&&(guide.type==='horizon'||guide.type==='lead'||guide.type==='sym'||(guide.type==='center'&&area<.92)))?clamp(1-(area-.6)/.3-(edge>=3?.4:0)):1,
     expo:clamp(1-Math.max(0,Math.abs(a.ml-.48)-.1)/.28-Math.max(0,a.hi-.06)*3),
     steady:clamp(1-(diff-.012)/.05),
     level:Math.abs(a.tilt)<1.5||Math.abs(a.tilt)>14?1:clamp(1-Math.abs(a.tilt)/14)};
+  // light: backlit subject, harsh contrast, warm golden light
+  let sL=0,sN=0,bL=0,bN=0;for(let y=0;y<a.H;y+=2)for(let x=0;x<a.W;x+=2){const v=a.L[y*a.W+x],inS=x/a.W>=sb.x0&&x/a.W<=sb.x1&&y/a.H>=sb.y0&&y/a.H<=sb.y1;if(inS){sL+=v;sN++}else{bL+=v;bN++}}
+  sL/=sN||1;bL/=bN||1;const warmth=(a.mr-a.mb)/255;let light='';
+  if(area<.7&&bN>20&&bL-sL>.22){light='back';sc.expo=Math.min(sc.expo,.35)}
+  else if(a.hi>.1&&a.lo>.1){light='harsh';sc.expo=Math.min(sc.expo,.5)}
+  else if(warmth>.08&&a.ml>.28&&a.ml<.72&&a.hi<.05)light='golden';
   const W={comp:.35,size:.2,expo:.2,steady:.15,level:.1};
   let total=0,worst=null,wd=0;for(const k in W){total+=W[k]*sc[k];const def=W[k]*(1-sc[k]);if(def>wd){wd=def;worst=k}}
   total*=100;ema=ema?ema*.7+total*.3:total;
   const good=!scanning&&ema>=80,user=facing==='user';let msg;
-  if(scanning)msg='Scanning the scene…';
-  else if(good)msg='Perfect — take it';
+  if(scanning)msg=AI.st==='loading'?`Loading AI, first time only… ${Math.round(AI.prog*100)}%`:'Scanning the scene…';
+  else if(good)msg=light==='golden'?'Beautiful light — stay there':(guide&&guide.label?`Nice ${guide.label} — take it`:'Perfect — take it');
   else if(worst==='comp'){
     if(guide&&guide.type==='horizon'&&Math.abs(a.hz.y-guide.hy)>.06)msg=a.hz.y<guide.hy?'Tilt up a little':'Tilt down a little';
     else{const dx=sb.cx-best[0],dy=sb.cy-best[1];
       msg=user?'Move into the circle':Math.abs(dx)>Math.abs(dy)?(dx<0?'Move left':'Move right'):(dy<0?'Tilt up':'Tilt down')}}
   else if(worst==='size')msg=area<.06?'Get closer':'Step back';
-  else if(worst==='expo')msg=a.ml<.48?'Find more light':'Too bright';
+  else if(worst==='expo')msg=light==='back'?(user?'Backlit — face the light':'Backlit — put the light behind you'):light==='harsh'?'Harsh light — try some shade':a.ml<.48?'Find more light':'Too bright';
   else if(worst==='steady')msg='Hold still';
   else msg='Straighten up';
   $('tip').textContent=msg;$('tip').classList.toggle('good',good);setRing(ema,good);
   if(good){if(!goodSince){goodSince=now;try{navigator.vibrate?.(25)}catch(e){}}}else goodSince=0;
-  last={sb,best,good,tilt:a.tilt,hz:a.hz};drawOverlay();
+  last={sb,best,good,tilt:a.tilt,hz:a.hz,ai:aiOn?AI.box:null,label:aiOn&&guide?guide.label:''};drawOverlay();
   if(good&&$('autoB').getAttribute('aria-pressed')==='true'&&now-goodSince>800&&!snapping){snap();return}
   loopT=setTimeout(loop,110)}
 
@@ -357,6 +428,12 @@ function drawOverlay(){
     else{for(const f of[1/3,2/3]){octx.moveTo(X(f),F.y);octx.lineTo(X(f),F.y+F.h);octx.moveTo(F.x,Y(f));octx.lineTo(F.x+F.w,Y(f))}}
     octx.stroke();
     if(t==='horizon'&&last.hz.s>1.6){octx.strokeStyle='rgba(255,255,255,.7)';octx.setLineDash([4,6]);octx.beginPath();octx.moveTo(F.x,Y(last.hz.y));octx.lineTo(F.x+F.w,Y(last.hz.y));octx.stroke();octx.setLineDash([])}}
+  if(last.ai){const b=last.ai,x0=X(b.x),y0=Y(b.y),x1=X(b.x+b.w),y1=Y(b.y+b.h),c=Math.min(18,(x1-x0)/4,(y1-y0)/4);
+    octx.strokeStyle=good?'#ffd60a':'rgba(255,255,255,.9)';octx.lineWidth=2.5;octx.beginPath();
+    [[x0,y0,1,1],[x1,y0,-1,1],[x0,y1,1,-1],[x1,y1,-1,-1]].forEach(([x,y,p,q])=>{octx.moveTo(x+p*c,y);octx.lineTo(x,y);octx.lineTo(x,y+q*c)});octx.stroke();
+    if(last.label){octx.font='600 13px Outfit,system-ui,sans-serif';const tw=octx.measureText(last.label).width+20,lx=clamp(x0,F.x+4,F.x+F.w-tw-4),ly=Math.max(F.y+4,y0-32);
+      octx.fillStyle=good?'#ffd60a':'rgba(0,0,0,.6)';octx.beginPath();octx.roundRect?octx.roundRect(lx,ly,tw,26,13):octx.rect(lx,ly,tw,26);octx.fill();
+      octx.fillStyle=good?'#000':'#fff';octx.textBaseline='middle';octx.fillText(last.label,lx+10,ly+13)}}
   const tx=X(best[0]),ty=Y(best[1]),sx=X(sb.cx),sy=Y(sb.cy);
   octx.lineWidth=2;octx.strokeStyle=col;octx.beginPath();octx.arc(tx,ty,good?30:22,0,7);octx.stroke();
   if(good){octx.fillStyle='rgba(255,214,10,.18)';octx.fill()}
@@ -381,7 +458,9 @@ function capture(){
   const x=c.getContext('2d');if(facing==='user'){x.translate(c.width,0);x.scale(-1,1)}
   x.drawImage(vid,r.x,r.y,r.w,r.h,0,0,c.width,c.height);
   const f=$('flash');f.style.transition='none';f.style.opacity=.85;requestAnimationFrame(()=>{f.style.transition='';f.style.opacity=0});
-  stopCam();camOK=false;snapping=false;openResult(c,true)}
+  const zb=[...$('zooms').children].find(b=>b.getAttribute('aria-pressed')==='true');
+  const m={zoom:zb?zb.textContent:'1×',shape:CAM_ASPECTS[camAsp][1]?CAM_ASPECTS[camAsp][0]:'',label:guide&&guide.label||''};
+  stopCam();camOK=false;snapping=false;openResult(c,true,m)}
 
 /* ---------- smart crop ---------- */
 function smartCrop(a,aspects,minScale,origAsp){
@@ -403,69 +482,104 @@ function smartCrop(a,aspects,minScale,origAsp){
         if(!best||score>best.score)best={score,x:x/W,y:y/H,w:w/W,h:h/H,asp}}}}
   return best}
 
-/* ---------- edits: gentle, hue-safe ---------- */
-const LOOKS=[['off','Off'],['natural','Natural'],['vivid','Vivid'],['mono','Mono']];
+/* ---------- edits: presets, hue-safe ---------- */
+const LOOKS=[['off','Off'],['clean','Clean'],['coast','Coast'],['dusk','Dusk'],['film','Film'],['mono','Mono']];
+const LP={
+  clean:{con:.22,sat:.12,sh:.3,wb:.7,vig:0},
+  coast:{con:.26,sat:.1,sh:.3,wb:.5,vig:.04,gain:[.97,1,1.04],sT:[-8,4,12],hT:[0,4,6]},
+  dusk:{con:.3,sat:.16,sh:.3,wb:.3,vig:.1,gain:[1.06,1,.92],sT:[8,-4,12],hT:[14,5,-12]},
+  film:{con:.16,sat:-.2,sh:.12,wb:.4,vig:.14,gain:[1.03,1,.95],fade:24,grain:8,sT:[0,5,8],hT:[10,5,-8]},
+  mono:{con:.4,sat:0,sh:.4,wb:0,vig:.08,mono:1}};
+if(!LP[curLook]&&curLook!=='off')curLook='clean';
 function autoEdit(c,look){
   const w=c.width,h=c.height,out=document.createElement('canvas');out.width=w;out.height=h;const ox=out.getContext('2d');
   if(look==='off'){ox.drawImage(c,0,0);return{c:out,notes:[]}}
-  const d=c.getContext('2d',{willReadFrequently:true}).getImageData(0,0,w,h).data,n=w*h;
-  const P={natural:{con:.22,sat:.12,sh:.3,wb:.7,vig:0},vivid:{con:.4,sat:.32,sh:.4,wb:.7,vig:.07},mono:{con:.4,sat:0,sh:.4,wb:0,vig:.08}}[look];
-  // stats
+  const d=c.getContext('2d',{willReadFrequently:true}).getImageData(0,0,w,h).data,n=w*h,P=LP[look];
   const hist=new Uint32Array(256);let cnt=0,nr=0,ng=0,nb=0,nc=0;
   const step=Math.max(4,Math.round(Math.sqrt(n/90000))*4);
   for(let p=0;p<d.length;p+=step){const r=d[p],g=d[p+1],b=d[p+2],l=(.299*r+.587*g+.114*b)|0;hist[l]++;cnt++;
     const mx=Math.max(r,g,b),mn=Math.min(r,g,b);if(mx-mn<30&&l>50&&l<225){nr+=r;ng+=g;nb+=b;nc++}}
-  // white balance from near-grey pixels only (skip if the scene has none, e.g. sunsets)
   let gr=1,gg=1,gb=1;
   if(P.wb&&nc>cnt*.04){nr/=nc;ng/=nc;nb/=nc;const a=(nr+ng+nb)/3,f=v=>1+(clamp(a/v,.94,1.06)-1)*P.wb;gr=f(nr);gg=f(ng);gb=f(nb)}
+  const wbFix=Math.max(gr,gg,gb)-Math.min(gr,gg,gb)>.015;
+  if(P.gain){gr*=P.gain[0];gg*=P.gain[1];gb*=P.gain[2]}
   const pct=f=>{let s=0;for(let i=0;i<256;i++){s+=hist[i];if(s>=cnt*f)return i}return 255};
   const lo=Math.min(pct(.003),22),hi=Math.max(pct(.997),232);
   let m=0;for(let i=0;i<256;i++)m+=hist[i]*clamp((i-lo)/(hi-lo));m/=cnt;
   const g=clamp(Math.log(.46)/Math.log(clamp(m,.05,.95)),.82,1.22);
-  const lut=new Float32Array(256);
-  for(let i=0;i<256;i++){let v=clamp((i-lo)/(hi-lo));v=Math.pow(v,1/g);v=v+P.con*v*(1-v)*(2*v-1);lut[i]=clamp(v)*255}
-  const o=new Uint8ClampedArray(d.length),cx=w/2,cy=h/2,rr=cx*cx+cy*cy;
+  const lut=new Float32Array(257);
+  for(let i=0;i<257;i++){let v=clamp((Math.min(i,255)-lo)/(hi-lo));v=Math.pow(v,1/g);v=v+P.con*v*(1-v)*(2*v-1);lut[i]=clamp(v)*255}
+  const o=new Uint8ClampedArray(d.length),cx=w/2,cy=h/2,rr=cx*cx+cy*cy,fade=P.fade||0,gs=P.grain||0;
   for(let y=0,p=0;y<h;y++)for(let x=0;x<w;x++,p+=4){
     let r=d[p]*gr,G=d[p+1]*gg,b=d[p+2]*gb;
-    const l=.299*r+.587*G+.114*b,nl=lut[Math.min(255,l|0)]+(lut[Math.min(255,(l|0)+1)]-lut[Math.min(255,l|0)])*(l%1);
-    if(look==='mono'){r=G=b=nl}
+    const l=.299*r+.587*G+.114*b,li=Math.min(255,l|0),nl=lut[li]+(lut[li+1]-lut[li])*(l-li);
+    if(P.mono){r=G=b=nl}
     else{
-      // keep hue: scale colour around the new brightness
       const k=nl/Math.max(l,1);r*=k;G*=k;b*=k;
       const mx=Math.max(r,G,b),mn=Math.min(r,G,b),s=mx>0?(mx-mn)/mx:0;
-      let amt=P.sat*(1-s);if(r>G&&G>b&&r-b>15&&r-b<110)amt*=.35;
+      let amt=P.sat>0?P.sat*(1-s):P.sat;if(P.sat>0&&r>G&&G>b&&r-b>15&&r-b<110)amt*=.35;
       r=nl+(r-nl)*(1+amt);G=nl+(G-nl)*(1+amt);b=nl+(b-nl)*(1+amt);
-      // soft highlight roll-off instead of clipping colours
-      const M=Math.max(r,G,b);if(M>255){const t=(255-nl)/(M-nl);r=nl+(r-nl)*t;G=nl+(G-nl)*t;b=nl+(b-nl)*t}
+      if(P.sT){const t=nl/255,sh=(1-t)*(1-t),hl=t*t;r+=P.sT[0]*sh+P.hT[0]*hl;G+=P.sT[1]*sh+P.hT[1]*hl;b+=P.sT[2]*sh+P.hT[2]*hl}
+      const M=Math.max(r,G,b);if(M>255){const t=(255-nl)/Math.max(M-nl,1);r=nl+(r-nl)*t;G=nl+(G-nl)*t;b=nl+(b-nl)*t}
     }
+    if(fade){const f=1-fade/255;r=fade+r*f;G=fade+G*f;b=fade+b*f}
     if(P.vig){const dx=x-cx,dy=y-cy,v=1-P.vig*Math.pow((dx*dx+dy*dy)/rr,1.5);r*=v;G*=v;b*=v}
+    if(gs){const q=(Math.random()-.5)*gs*2;r+=q;G+=q;b+=q}
     o[p]=r;o[p+1]=G;o[p+2]=b;o[p+3]=255}
-  // gentle sharpen with a noise threshold
   let f=o;
-  if(Math.max(w,h)>700){f=new Uint8ClampedArray(o);const k=P.sh,W4=w*4;
+  if(Math.max(w,h)>700&&P.sh){f=new Uint8ClampedArray(o);const k=P.sh,W4=w*4;
     for(let y=1;y<h-1;y++)for(let x=1;x<w-1;x++){const p=(y*w+x)*4;
       for(let ch=0;ch<3;ch++){const q=p+ch,dd=o[q]-(o[q-4]+o[q+4]+o[q-W4]+o[q+W4])/4;if(dd>4||dd<-4)f[q]=o[q]+k*dd}}}
   ox.putImageData(new ImageData(f,w,h),0,0);
-  const nt=[];if(g>1.06)nt.push('brighter');else if(g<.94)nt.push('darker');
-  if(Math.max(gr,gg,gb)-Math.min(gr,gg,gb)>.015)nt.push('colour fixed');
+  const nt=[];if(g>1.06)nt.push('brighter');else if(g<.94)nt.push('darker');if(wbFix)nt.push('colour fixed');
   return{c:out,notes:nt}}
+
+/* finishing touches: warmth, paper border, info and date stamps */
+let fin={paper:false,info:false,date:false};try{Object.assign(fin,JSON.parse(store.get('bs-fin')||'{}'))}catch(e){}
+let meta={zoom:'',shape:'',label:''},finished=null;
+function finish(base){
+  const warm=+$('warm').value,w=base.width,h=base.height,m=Math.min(w,h);
+  let img=base;
+  if(warm){img=document.createElement('canvas');img.width=w;img.height=h;const x=img.getContext('2d',{willReadFrequently:true});x.drawImage(base,0,0);
+    const id=x.getImageData(0,0,w,h),d=id.data,kr=1+warm/260,kb=1-warm/260;for(let p=0;p<d.length;p+=4){d[p]*=kr;d[p+2]*=kb}x.putImageData(id,0,0)}
+  const pad=fin.paper?Math.round(m*.05):0,bot=fin.paper?Math.round(m*(fin.info?.17:.05)):0;
+  const c=document.createElement('canvas');c.width=w+pad*2;c.height=h+pad+bot;const x=c.getContext('2d');
+  if(fin.paper){x.fillStyle='#f3efe6';x.fillRect(0,0,c.width,c.height)}
+  x.drawImage(img,pad,pad);
+  const t=new Date(),p2=v=>String(v).padStart(2,'0');
+  if(fin.date){const fs=Math.round(m*.045);x.font=`700 ${fs}px "Courier New",monospace`;x.textAlign='right';x.textBaseline='bottom';
+    x.shadowColor='rgba(255,120,20,.8)';x.shadowBlur=fs*.4;x.fillStyle='#ff9a2e';x.fillText(`'${String(t.getFullYear()).slice(2)} ${p2(t.getMonth()+1)} ${p2(t.getDate())}`,pad+w-fs*.8,pad+h-fs*.6);x.shadowBlur=0}
+  if(fin.info){
+    const look=(LOOKS.find(l=>l[0]===curLook)||['',''])[1],parts=[meta.zoom,meta.shape||ratioName(w/h),look].filter(Boolean);
+    const line1=meta.label?meta.label.replace(/^./,ch=>ch.toUpperCase()):'Best Shot',line2=parts.join('  ·  ')+`  ·  ${p2(t.getDate())}.${p2(t.getMonth()+1)}.${t.getFullYear()}`;
+    x.textAlign='left';x.textBaseline='alphabetic';
+    if(fin.paper){const fs=Math.round(bot*.2);x.fillStyle='#222';x.font=`600 ${fs}px Outfit,system-ui,sans-serif`;x.fillText(line1,pad,pad+h+bot*.45);
+      x.fillStyle='#777';x.font=`400 ${Math.round(fs*.75)}px Outfit,system-ui,sans-serif`;x.fillText(line2,pad,pad+h+bot*.72)}
+    else{const fs=Math.round(m*.03);x.shadowColor='rgba(0,0,0,.6)';x.shadowBlur=fs*.5;x.fillStyle='#fff';x.font=`600 ${fs}px Outfit,system-ui,sans-serif`;
+      x.fillText(line1,fs,h-fs*2.2);x.font=`400 ${Math.round(fs*.8)}px Outfit,system-ui,sans-serif`;x.fillStyle='rgba(255,255,255,.85)';x.fillText(line2,fs,h-fs*.9);x.shadowBlur=0}}
+  return c}
 
 /* ---------- result ---------- */
 const ASPECTS=[['auto','Auto'],['orig','Full'],['1','1:1'],['0.8','4:5'],['0.5625','9:16'],['1.7778','16:9']];
 $('aspects').innerHTML=ASPECTS.map(([k,l])=>`<button data-a="${k}">${l}</button>`).join('');
 $('looks').innerHTML=LOOKS.map(([k,l])=>`<button data-l="${k}">${l}</button>`).join('');
 const press=(box,attr,val)=>[...$(box).children].forEach(b=>b.setAttribute('aria-pressed',b.dataset[attr]===val));
-function openResult(canvas,fromCam){
-  src=canvas;srcFromCam=fromCam;$('cam').hidden=true;$('res').hidden=false;
-  curAspect=fromCam?'orig':'auto';press('aspects','a',curAspect);press('looks','l',curLook);
+const pressFin=()=>[...$('fins').children].forEach(b=>b.setAttribute('aria-pressed',!!fin[b.dataset.f]));
+function openResult(canvas,fromCam,m){
+  src=canvas;srcFromCam=fromCam;meta=m||{zoom:'',shape:'',label:''};$('cam').hidden=true;$('res').hidden=false;
+  curAspect=fromCam?'orig':'auto';press('aspects','a',curAspect);press('looks','l',curLook);pressFin();
   $('view').querySelector('img')?.remove();
   setThumb(canvas);process()}
 function setThumb(c){const t=document.createElement('canvas'),s=100/Math.min(c.width,c.height);t.width=Math.round(c.width*s);t.height=Math.round(c.height*s);t.getContext('2d').drawImage(c,0,0,t.width,t.height);
   t.toBlob(b=>{if(!b)return;if(thumbUrl)URL.revokeObjectURL(thumbUrl);thumbUrl=URL.createObjectURL(b);const th=$('thumb');th.querySelector('img')?.remove();th.querySelector('svg').style.display='none';const im=new Image();im.src=thumbUrl;im.alt='';th.prepend(im)},'image/jpeg',.8)}
 function process(){
   $('busy').hidden=false;
-  setTimeout(()=>{
+  setTimeout(async()=>{
     const sw=src.width,sh=src.height,orig=sw/sh,a=analyze(src,0,0,sw,sh,200,false);
+    // if the AI is loaded, let it point at the real subject
+    if(AI.st==='ready'){try{const r=await aiLook(src,0,0,sw,sh,false,!meta.label);if(r){if(!meta.label&&r.label)meta.label=r.label;
+      if(r.box){let mx=0;for(const v of a.sal)if(v>mx)mx=v;const x0=Math.floor(r.box.x*a.W),y0=Math.floor(r.box.y*a.H),x1=Math.ceil((r.box.x+r.box.w)*a.W),y1=Math.ceil((r.box.y+r.box.h)*a.H);
+        for(let y=Math.max(0,y0);y<Math.min(a.H,y1);y++)for(let x=Math.max(0,x0);x<Math.min(a.W,x1);x++)a.sal[y*a.W+x]+=mx*.6}}}catch(e){}}
     const asps=curAspect==='auto'?[orig,1,.8,.75,1.3333,1.5,1.7778,.5625]:curAspect==='orig'?[orig]:[+curAspect];
     const min=curAspect==='orig'?(srcFromCam?.88:.6):(srcFromCam?.65:.5);
     const cr=smartCrop(a,asps,min,orig)||{x:0,y:0,w:1,h:1,asp:orig};
@@ -475,13 +589,16 @@ function process(){
     cropInfo=cr;looksCache={};applyLook();$('busy').hidden=true},30)}
 function ratioName(r){const L=[[1,'1:1'],[.8,'4:5'],[.75,'3:4'],[1.3333,'4:3'],[1.5,'3:2'],[1.7778,'16:9'],[.5625,'9:16']];let b=L[0];for(const x of L)if(Math.abs(x[0]-r)<Math.abs(b[0]-r))b=x;return b[1]}
 function applyLook(){
+  if(!cropped)return;
   if(!looksCache[curLook])looksCache[curLook]=autoEdit(cropped,curLook);
-  render(false);
+  finished=finish(looksCache[curLook].c);render(false);
   const kept=Math.round(cropInfo.w*cropInfo.h*100),bits=[];
+  if(meta.label)bits.push(meta.label.replace(/^./,ch=>ch.toUpperCase()));
   bits.push(kept>=97?'No crop needed':`Cropped ${ratioName(cropInfo.asp)}`);
   bits.push(...looksCache[curLook].notes);
   $('sum').textContent=bits.join(' · ')}
-function render(orig){const o=$('out'),e=looksCache[curLook];if(!e)return;o.width=cropped.width;o.height=cropped.height;o.getContext('2d').drawImage(orig?cropped:e.c,0,0);
+function refinish(){if(!cropped||!looksCache[curLook])return;finished=finish(looksCache[curLook].c);render(false)}
+function render(orig){const o=$('out'),c=orig?cropped:finished;if(!c)return;o.width=c.width;o.height=c.height;o.getContext('2d').drawImage(c,0,0);
   $('hint').textContent=orig?'Original':'Hold photo to see original'}
 function toCam(){$('res').hidden=true;$('cam').hidden=false;
   if($('tCam').getAttribute('aria-pressed')==='true')startCam();else photoScreen()}
@@ -505,6 +622,9 @@ $('back').addEventListener('click',toCam);
 $('tCam').addEventListener('click',()=>{$('tCam').setAttribute('aria-pressed',true);$('tPhoto').setAttribute('aria-pressed',false);startCam()});
 $('tPhoto').addEventListener('click',()=>{$('tCam').setAttribute('aria-pressed',false);$('tPhoto').setAttribute('aria-pressed',true);stopCam();camOK=false;photoScreen()});
 $('aspects').addEventListener('click',e=>{const b=e.target.closest('button');if(!b||!src)return;curAspect=b.dataset.a;press('aspects','a',curAspect);process()});
+$('tabs').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;[...$('tabs').children].forEach(x=>{x.setAttribute('aria-pressed',x===b);$(x.dataset.t).hidden=x!==b})});
+$('fins').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;fin[b.dataset.f]=!fin[b.dataset.f];store.set('bs-fin',JSON.stringify(fin));pressFin();refinish()});
+let wT;$('warm').addEventListener('input',e=>{$('warmV').textContent=(e.target.value>0?'+':'')+e.target.value;clearTimeout(wT);wT=setTimeout(refinish,60)});
 $('looks').addEventListener('click',e=>{const b=e.target.closest('button');if(!b||!cropped)return;curLook=b.dataset.l;store.set('bs-look',curLook);press('looks','l',curLook);applyLook()});
 const view=$('view');
 view.addEventListener('pointerdown',e=>{if(e.target.id==='out'){render(true);view.setPointerCapture?.(e.pointerId)}});
